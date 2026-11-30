@@ -93,6 +93,7 @@ export class Room {
     room.seats = data.seats.map((s) => ({ name: s.name, isAI: s.isAI, token: s.token, connections: 0 }));
     room.game = data.state ? new Game(data.state, room.rng) : null;
     room.trade = data.trade ?? null;
+    if (room.trade) for (const [i, r] of Object.entries(room.trade.responses)) if (r === 'cannot') room.trade.responses[i] = 'decline';
     room.version = data.version ?? 0;
     room.closed = !!data.closed;
     room.touched = data.touched ?? Date.now();
@@ -238,12 +239,12 @@ export class Room {
       if (give[r] && get[r]) throw new RoomError('같은 자원을 주고받을 수 없습니다.');
       if (give[r] > s.players[p].resources[r]) throw new RoomError('제안한 카드가 부족합니다.');
     }
+    // 누가 그 카드를 가졌는지는 알리지 않는다: 사람은 모두 '기다리는 중'으로 시작하고,
+    // 카드가 없는 컴퓨터는 다른 이유로 거절할 때와 똑같이 '거절'로 보인다
     const responses = {};
     s.players.forEach((pl, i) => {
       if (i === p) return;
-      const hasCards = RESOURCES.every((r) => get[r] <= pl.resources[r]);
-      if (!hasCards) responses[i] = 'cannot';
-      else if (pl.isAI) responses[i] = respondToTrade(this.game, i, p, give, get) ? 'accept' : 'decline';
+      if (pl.isAI) responses[i] = respondToTrade(this.game, i, p, give, get) ? 'accept' : 'decline';
       else responses[i] = 'pending';
     });
     this.trade = { id: this.game.nextEventId(), from: p, give, get, responses };
@@ -254,7 +255,6 @@ export class Room {
   respondTrade(p, accept) {
     const t = this.trade;
     if (!t || t.from === p || t.responses[p] === undefined) throw new RoomError('응답할 제안이 없습니다.');
-    if (t.responses[p] === 'cannot') throw new RoomError('카드가 부족해 수락할 수 없습니다.');
     if (accept) {
       const res = this.game.state.players[p].resources;
       if (!RESOURCES.every((r) => t.get[r] <= res[r])) throw new RoomError('카드가 부족해 수락할 수 없습니다.');

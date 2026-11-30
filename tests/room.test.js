@@ -185,3 +185,41 @@ test('채팅: 참가자 모두에게 이름과 함께 전달되고, 다듬어지
   again.say(a.token, '다시');
   assert.equal(again.chat.at(-1).id, room.chatSeq + 1);
 });
+
+test('교역 제안은 상대가 그 카드를 가졌는지 드러내지 않는다', () => {
+  const room = new Room('HIDE', { autoAI: false });
+  const a = room.join('철수');
+  const b = room.join('영희');
+  const c = room.join('민수');
+  room.lobby(a.token, 'addAI');
+  room.lobby(a.token, 'start');
+  const tokens = { 0: a.token, 1: b.token, 2: c.token };
+  playUntil(room, tokens, () => {
+    const s = room.game.state;
+    return s.phase === 'main' && !s.players[s.current].isAI;
+  });
+  const s = room.game.state;
+  const me = s.current;
+  const [has, lacks] = [0, 1, 2].filter((i) => i !== me);
+  const ai = 3;
+  s.players[me].resources = { wood: 2, brick: 0, wool: 0, grain: 0, ore: 0 };
+  s.players[has].resources = { wood: 0, brick: 0, wool: 0, grain: 0, ore: 3 };
+  s.players[lacks].resources = { wood: 0, brick: 0, wool: 0, grain: 0, ore: 0 };
+  s.players[ai].resources = { wood: 0, brick: 0, wool: 0, grain: 0, ore: 0 };
+  room.act(tokens[me], { type: 'offerTrade', give: { wood: 2 }, get: { ore: 1 } });
+  // 카드가 있든 없든 사람은 똑같이 '기다리는 중', 카드 없는 컴퓨터는 그냥 '거절'
+  for (const seat of [me, has, lacks]) {
+    const t = room.view(seat).trade;
+    assert.equal(t.responses[has], 'pending');
+    assert.equal(t.responses[lacks], 'pending');
+    assert.equal(t.responses[ai], 'decline');
+    assert.ok(!JSON.stringify(t).includes('cannot'));
+  }
+  // 카드가 없는 사람은 수락할 수 없고(본인에게만 오류), 거절은 할 수 있다
+  assert.throws(() => room.act(tokens[lacks], { type: 'respondTrade', accept: true }), RoomError);
+  assert.equal(room.trade.responses[lacks], 'pending');
+  room.act(tokens[lacks], { type: 'respondTrade', accept: false });
+  room.act(tokens[has], { type: 'respondTrade', accept: true });
+  room.act(tokens[me], { type: 'confirmTrade', partner: has });
+  assert.equal(s.players[me].resources.ore, 1);
+});

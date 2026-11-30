@@ -1014,7 +1014,6 @@ function buildPlayerTrade(box, p, g) {
     }
     s.players.forEach((pl, i) => {
       if (i === p) return;
-      const hasCards = RESOURCES.every((r) => (offer.get[r] || 0) <= pl.resources[r]);
       const doTrade = () => {
         try {
           g.act(p, { type: 'playerTrade', partner: i, give: offer.give, get: offer.get });
@@ -1022,8 +1021,9 @@ function buildPlayerTrade(box, p, g) {
           closeModal();
           refresh();
           toast(`${pl.name}와(과) 교역 완료!`);
-        } catch (err) {
-          toast(err.message);
+        } catch {
+          // 상대 손패를 드러내지 않도록 이유는 말하지 않는다
+          toast('교역할 수 없습니다.');
         }
       };
       const row = h('div', { class: 'response' }, h('span', { class: 'who' }, pl.name));
@@ -1031,10 +1031,8 @@ function buildPlayerTrade(box, p, g) {
         const yes = respondToTrade(g, i, p, offer.give, offer.get);
         row.append(yes ? h('span', { class: 'ok' }, '수락') : h('span', { class: 'no' }, '거절'));
         if (yes) row.append(h('button', { class: 'btn small primary', onclick: doTrade }, '교역'));
-      } else if (!hasCards) {
-        row.append(h('span', { class: 'no' }, '카드 부족'));
       } else {
-        // 같은 기기의 사람 플레이어: 직접 수락 여부를 누른다
+        // 같은 기기의 사람 플레이어: 직접 수락 여부를 누른다 (카드가 있는지는 화면에 드러내지 않는다)
         row.append(h('button', { class: 'btn small primary', onclick: doTrade }, `${pl.name} 수락`),
           h('button', { class: 'btn small', onclick: () => row.replaceChildren(h('span', { class: 'who' }, pl.name), h('span', { class: 'no' }, '거절')) }, '거절'));
       }
@@ -1479,7 +1477,7 @@ function showTradeStatus(t) {
             app.net.act({ type: 'confirmTrade', partner: Number(i) }).then(() => toast(`${s.players[i].name}와(과) 교역 완료!`)).catch((err) => toast(err.message));
           } }, '교역하기'));
         } else if (r === 'pending') row.append(h('span', {}, '응답 기다리는 중…'));
-        else row.append(h('span', { class: 'no' }, r === 'cannot' ? '카드 부족' : '거절'));
+        else row.append(h('span', { class: 'no' }, '거절'));
         list.append(row);
       }
       box.append(list, h('div', { class: 'modal-actions' }, h('button', { class: 'btn danger', onclick: () => {
@@ -1491,11 +1489,15 @@ function showTradeStatus(t) {
         h('div', { class: 'trade-offer' }, '내가 받는 카드', cardList(t.give)),
         h('div', { class: 'trade-offer' }, '내가 주는 카드', cardList(t.get)));
       if (r === 'pending') {
+        // 내 손패는 나만 보므로, 카드가 모자라면 내 화면에서만 수락을 막는다
+        const mine = s.players[me].resources;
+        const canGive = RESOURCES.every((res) => (t.get[res] || 0) <= (mine[res] || 0));
+        if (!canGive) box.append(h('p', { class: 'hand-note' }, '내 카드가 모자라 수락할 수 없어요.'));
         box.append(h('div', { class: 'modal-actions' },
           h('button', { class: 'btn', onclick: () => app.net.act({ type: 'respondTrade', accept: false }).catch((err) => toast(err.message)) }, '거절'),
-          h('button', { class: 'btn primary', onclick: () => app.net.act({ type: 'respondTrade', accept: true }).catch((err) => toast(err.message)) }, '수락')));
+          h('button', { class: 'btn primary', disabled: !canGive, onclick: () => app.net.act({ type: 'respondTrade', accept: true }).catch((err) => toast(err.message)) }, '수락')));
       } else {
-        box.append(h('p', {}, r === 'accept' ? `수락했습니다. ${from.name}의 결정을 기다리는 중…` : r === 'cannot' ? '카드가 부족해 수락할 수 없습니다.' : '거절했습니다.'),
+        box.append(h('p', {}, r === 'accept' ? `수락했습니다. ${from.name}의 결정을 기다리는 중…` : '거절했습니다.'),
           h('div', { class: 'modal-actions' }, h('button', { class: 'btn', onclick: closeModal }, '닫기')));
       }
     }
