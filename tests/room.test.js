@@ -1,7 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Room, RoomManager, RoomError } from '../server/rooms.js';
-import { createServer } from '../server/server.js';
+import { Room, RoomError, newRoomCode, CODE_RE } from '../js/room.js';
 import { chooseAction } from '../js/ai.js';
 
 function setupRoom() {
@@ -118,66 +117,35 @@ test('연결이 끊긴 자리를 방장이 컴퓨터로 대체', () => {
   assert.throws(() => room.act(b.token, { type: 'endTurn' }), /참가자가 아닙니다/);
 });
 
-test('HTTP API와 SSE 실시간 전달', async () => {
-  const manager = new RoomManager({ autoAI: false });
-  const server = createServer({ manager, log: { error() {} } });
-  await new Promise((r) => server.listen(0, r));
-  const base = `http://127.0.0.1:${server.address().port}`;
-  const post = async (path, body) => {
-    const res = await fetch(base + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-    return { status: res.status, json: await res.json() };
-  };
-  try {
-    const health = await fetch(`${base}/api/health`).then((r) => r.json());
-    assert.equal(health.ok, true);
-    const html = await fetch(`${base}/`).then((r) => r.text());
-    assert.match(html, /카탄 개척자/);
-    assert.equal((await fetch(`${base}/server/rooms.js`)).status, 404);
-    assert.equal((await fetch(`${base}/js/../server/rooms.js`)).status, 404);
+test('방 코드는 대문자 4글자', () => {
+  for (let i = 0; i < 50; i++) assert.match(newRoomCode(), CODE_RE);
+});
 
-    const host = (await post('/api/rooms', { name: '방장' })).json;
-    assert.match(host.code, /^[A-Z]{4}$/);
-    const guest = (await post(`/api/rooms/${host.code.toLowerCase()}/join`, { name: '손님' })).json;
-    assert.equal(guest.seat, 1);
-    assert.equal((await post('/api/rooms/ZZZZ/join', { name: 'x' })).status, 404);
+test('구독한 참가자는 바뀔 때마다 자기 화면을 받고, 내보내지면 알림을 받는다', () => {
+  const room = new Room('SUBS', { autoAI: false });
+  const a = room.join('철수');
+  const b = room.join('영희');
+  const got = [];
+  const unsubscribe = room.subscribe(b.token, (v) => got.push(v));
+  assert.equal(got.at(-1).you, 1);
+  assert.equal(got.at(-1).seats[1].online, true);
+  room.lobby(a.token, 'remove', { seat: 1 });
+  assert.equal(got.at(-1).removed, true);
+  unsubscribe();
+  assert.throws(() => room.subscribe('없는 토큰', () => {}), (e) => e instanceof RoomError && e.status === 403);
+});
 
-    // 손님이 SSE로 구독
-    const ctrl = new AbortController();
-    const res = await fetch(`${base}/api/rooms/${host.code}/events?token=${guest.token}`, { signal: ctrl.signal });
-    assert.equal(res.headers.get('content-type'), 'text/event-stream; charset=utf-8');
-    const reader = res.body.getReader();
-    const views = [];
-    let buf = '';
-    const readUntil = async (pred) => {
-      while (!views.some(pred)) {
-        const { value } = await reader.read();
-        buf += new TextDecoder().decode(value);
-        let i;
-        while ((i = buf.indexOf('\n\n')) >= 0) {
-          const chunk = buf.slice(0, i);
-          buf = buf.slice(i + 2);
-          const data = chunk.split('\n').find((l) => l.startsWith('data: '));
-          if (data) views.push(JSON.parse(data.slice(6)));
-        }
-      }
-      return views.find(pred);
-    };
-    const first = await readUntil((v) => v.seats);
-    assert.equal(first.you, 1);
-    assert.equal(first.seats[1].online, true);
-
-    assert.equal((await post(`/api/rooms/${host.code}/lobby`, { token: guest.token, op: 'start' })).status, 403);
-    await post(`/api/rooms/${host.code}/lobby`, { token: host.token, op: 'addAI' });
-    const started = await post(`/api/rooms/${host.code}/lobby`, { token: host.token, op: 'start' });
-    assert.equal(started.json.started, true);
-    const live = await readUntil((v) => v.started);
-    assert.equal(live.state.players.length, 3);
-
-    const bad = await post(`/api/rooms/${host.code}/act`, { token: 'nope', action: { type: 'endTurn' } });
-    assert.equal(bad.status, 403);
-    ctrl.abort();
-  } finally {
-    server.closeAllConnections();
-    await new Promise((r) => server.close(r));
-  }
+test('방장 브라우저가 저장한 방을 그대로 다시 열 수 있다 (새로고침 복구)', () => {
+  const { room, a, b } = setupRoom();
+  const tokens = { 0: a.token, 1: b.token };
+  playUntil(room, tokens, () => room.game.state.phase === 'main');
+  const saved = JSON.parse(JSON.stringify(room));
+  const restored = Room.fromJSON(saved, { autoAI: false });
+  assert.equal(restored.code, room.code);
+  assert.deepEqual(restored.game.state, room.game.state);
+  assert.equal(restored.seatOf(b.token), 1);
+  assert.notEqual(restored.epoch, room.epoch);
+  // 복구한 방에서도 이어서 끝까지 플레이할 수 있다
+  playUntil(restored, tokens, () => restored.game.state.phase === 'gameOver', 30000);
+  assert.equal(restored.game.state.phase, 'gameOver');
 });

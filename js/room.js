@@ -1,8 +1,8 @@
-// 온라인 방: 대기실, 서버 권한 게임 진행, 플레이어 간 교역 제안, AI 진행, 비밀 정보 가리기
-import crypto from 'node:crypto';
-import { Game, RuleError, handTotal } from '../js/game.js';
-import { chooseAction, respondToTrade } from '../js/ai.js';
-import { RESOURCES } from '../js/constants.js';
+// 온라인 방: 대기실, 방장 권한 게임 진행, 플레이어 간 교역 제안, AI 진행, 비밀 정보 가리기
+// P2P 모드에서는 방장의 브라우저가 이 방을 돌리고, 다른 플레이어에게는 각자 볼 수 있는 화면만 보낸다.
+import { Game, RuleError, handTotal } from './game.js';
+import { chooseAction, respondToTrade } from './ai.js';
+import { RESOURCES } from './constants.js';
 
 export class RoomError extends Error {
   constructor(message, status = 400) {
@@ -15,8 +15,16 @@ const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 const MIN_PLAYERS = 3;
 const MAX_PLAYERS = 4;
 const AI_NAMES = ['컴퓨터 A', '컴퓨터 B', '컴퓨터 C', '컴퓨터 D'];
-const CODE_RE = /^[A-Z]{4}$/;
+export const CODE_RE = /^[A-Z]{4}$/;
 const SAVE_FORMAT = 1;
+
+// 브라우저와 Node 모두에서 쓰는 무작위 값
+const randomHex = (bytes) => Array.from(globalThis.crypto.getRandomValues(new Uint8Array(bytes)), (b) => b.toString(16).padStart(2, '0')).join('');
+
+export function newRoomCode() {
+  const n = globalThis.crypto.getRandomValues(new Uint32Array(4));
+  return Array.from(n, (v) => CODE_CHARS[v % CODE_CHARS.length]).join('');
+}
 
 // 클라이언트가 직접 보낼 수 있는 엔진 행동
 const CLIENT_ACTIONS = new Set([
@@ -52,8 +60,8 @@ export class Room {
     this.rng = rng;
     this.aiTimer = null;
     this.touched = Date.now();
-    // 서버가 다시 켜지면 바뀌는 값. 클라이언트는 이 값이 바뀌면 버전 비교를 새로 시작한다.
-    this.epoch = crypto.randomBytes(4).toString('hex');
+    // 방장이 방을 다시 열면 바뀌는 값. 참가자는 이 값이 바뀌면 버전 비교를 새로 시작한다.
+    this.epoch = randomHex(4);
     this.onPersist = null;
   }
 
@@ -88,7 +96,7 @@ export class Room {
   }
 
   newToken() {
-    return crypto.randomBytes(16).toString('hex');
+    return randomHex(16);
   }
 
   // ---------- 대기실 ----------
@@ -368,108 +376,4 @@ function sanitizeAction(a) {
   if (Array.isArray(a.resources)) out.resources = a.resources.slice(0, 2).map(String);
   if (a.type === 'discard') out.cards = cleanCards(a.cards);
   return out;
-}
-
-export class RoomManager {
-  // store: server/store.js의 저장소 (없으면 메모리에만 보관)
-  constructor({ store = null, saveDelay = 250, ...roomOpts } = {}) {
-    this.rooms = new Map();
-    this.loading = new Map();
-    this.store = store;
-    this.saveDelay = saveDelay;
-    this.opts = roomOpts;
-  }
-
-  attach(room) {
-    room.onPersist = (r) => this.markDirty(r);
-    this.rooms.set(room.code, room);
-    return room;
-  }
-
-  async create(name) {
-    let code;
-    for (;;) {
-      code = Array.from({ length: 4 }, () => CODE_CHARS[crypto.randomInt(CODE_CHARS.length)]).join('');
-      if (this.rooms.has(code)) continue;
-      if (this.store && (await this.store.load(code))) continue;
-      break;
-    }
-    const room = this.attach(new Room(code, this.opts));
-    const { token, seat } = room.join(name);
-    return { room, token, seat };
-  }
-
-  async get(code) {
-    const c = String(code || '').toUpperCase();
-    const notFound = () => new RoomError('방을 찾을 수 없습니다. 코드를 확인해 주세요.', 404);
-    if (!CODE_RE.test(c)) throw notFound();
-    let room = this.rooms.get(c);
-    if (!room && this.store) {
-      // 같은 방을 동시에 두 번 불러오지 않도록 진행 중인 로딩을 공유한다
-      if (!this.loading.has(c)) {
-        this.loading.set(c, this.load(c).finally(() => this.loading.delete(c)));
-      }
-      room = await this.loading.get(c);
-    }
-    if (!room || room.closed) throw notFound();
-    return room;
-  }
-
-  async load(code) {
-    const data = await this.store.load(code);
-    if (!data || data.closed) return null;
-    const room = this.attach(Room.fromJSON(data, this.opts));
-    room.scheduleAI();
-    return room;
-  }
-
-  // ---------- 저장 ----------
-  markDirty(room) {
-    if (!this.store) return;
-    room.dirty = true;
-    if (!room.saveTimer) room.saveTimer = setTimeout(() => this.flushRoom(room), this.saveDelay);
-  }
-
-  async flushRoom(room) {
-    clearTimeout(room.saveTimer);
-    room.saveTimer = null;
-    if (!this.store) return;
-    while (room.saving) await room.saving;
-    if (!room.dirty) return;
-    room.dirty = false;
-    const code = room.code;
-    const op = room.closed ? this.store.remove(code) : this.store.save(code, JSON.stringify(room));
-    room.saving = op
-      .catch((err) => {
-        console.error(`[room ${code}] 저장 실패: ${err.message}`);
-        room.dirty = true;
-        if (!room.saveTimer) room.saveTimer = setTimeout(() => this.flushRoom(room), 5000);
-      })
-      .finally(() => {
-        room.saving = null;
-      });
-    await room.saving;
-  }
-
-  async flushAll() {
-    await Promise.all([...this.rooms.values()].map((room) => this.flushRoom(room)));
-  }
-
-  // 오래 비어 있는 방 정리
-  async sweep({ maxIdleMs, storeMaxAgeMs = 7 * 24 * 60 * 60 * 1000 } = {}) {
-    // 저장소가 있으면 메모리에서 일찍 내려도 다시 불러올 수 있다
-    const idle = maxIdleMs ?? (this.store ? 30 * 60 * 1000 : 6 * 60 * 60 * 1000);
-    const now = Date.now();
-    for (const [code, room] of this.rooms) {
-      const empty = room.listeners.size === 0;
-      if (room.closed || (empty && now - room.touched > idle)) {
-        await this.flushRoom(room);
-        if (room.dirty) continue; // 저장에 실패하면 메모리에 남긴다
-        clearTimeout(room.aiTimer);
-        room.aiTimer = null;
-        this.rooms.delete(code);
-      }
-    }
-    if (this.store) await this.store.cleanup(storeMaxAgeMs);
-  }
 }
