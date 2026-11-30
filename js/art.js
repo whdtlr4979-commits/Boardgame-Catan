@@ -1,5 +1,7 @@
 // 보드게임 일러스트 스타일 그림 도구: 지형 장식, 말, 아이콘 (모두 벡터로 그린다)
 import { pieceSprite, spriteIcon } from './pieces3d.js';
+import { isMinimal } from './theme.js';
+import { MINIMAL_ICONS, drawMinimalLogo } from './minimal.js';
 
 export const RES_COLORS = {
   wood: '#3f7d3a',
@@ -722,10 +724,11 @@ export function pieceColors(color) {
 
 const iconCache = new Map();
 export function iconURL(name, colors) {
-  const key = name + JSON.stringify(colors || {});
+  const minimal = isMinimal();
+  const key = (minimal ? 'm:' : '') + name + JSON.stringify(colors || {});
   if (iconCache.has(key)) return iconCache.get(key);
   // 개척지·도시·도로 아이콘은 보드와 같은 조각 말 그림을 쓴다 (WebGL이 없으면 아래 2D 그림)
-  if (['settlement', 'city', 'road'].includes(name)) {
+  if (!minimal && ['settlement', 'city', 'road'].includes(name)) {
     const spr = pieceSprite(name, colors?.m || '#c0392b', name === 'road' ? -Math.PI / 2 : 0);
     if (spr) {
       const url = spriteIcon(spr);
@@ -733,7 +736,7 @@ export function iconURL(name, colors) {
       return url;
     }
   }
-  const draw = ICON_DRAW[name];
+  const draw = (minimal && MINIMAL_ICONS[name]) || ICON_DRAW[name];
   if (!draw) return '';
   const size = 96;
   const c = document.createElement('canvas');
@@ -762,6 +765,7 @@ export function drawLogo(canvas, colors) {
   const ctx = canvas.getContext('2d');
   const k = canvas.width / 150;
   ctx.setTransform(k, 0, 0, k, 0, 0);
+  if (isMinimal()) return drawMinimalLogo(ctx);
   ctx.clearRect(0, 0, 150, 55);
   ellipse(ctx, 75, 38, 72, 15, 'rgba(61,143,181,0.35)');
   ellipse(ctx, 75, 37, 58, 11, '#ecd9a6');
