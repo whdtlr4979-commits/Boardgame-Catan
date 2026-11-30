@@ -139,6 +139,7 @@ function closeModal() {
 // ---------- 시작 화면 ----------
 function drawLogo() {
   paintLogo($('#logo'));
+  if (!$('#invite-screen').classList.contains('hidden')) paintLogo($('#invite-logo'));
 }
 
 function defaultSeats() {
@@ -1215,6 +1216,7 @@ function leaveOnline({ forget = false, message } = {}) {
   app.game = null;
   if (forget) forgetOnlineSession();
   $('#net-status').classList.add('hidden');
+  clearInviteParam();
   showStart();
   if (message) toast(message, 2600);
 }
@@ -1377,6 +1379,14 @@ function showTradeStatus(t) {
   }, { name: 'tradeStatus' });
 }
 
+// 주소의 ?room=... 를 지운다 (새로고침해도 초대 화면이 다시 뜨지 않게)
+function clearInviteParam() {
+  const url = new URL(location.href);
+  if (!url.searchParams.has('room')) return;
+  url.searchParams.delete('room');
+  history.replaceState(null, '', url.pathname + url.search + url.hash);
+}
+
 function inviteLink(code) {
   return `${location.origin}${location.pathname}?room=${code}`;
 }
@@ -1419,33 +1429,33 @@ async function setupOnlineStart() {
   const controls = $('#online-controls');
   const nameInput = $('#online-name');
   const codeInput = $('#room-code');
-  nameInput.value = loadOnlineSession()?.name || app.prefs.onlineName || '';
+  const savedName = loadOnlineSession()?.name || app.prefs.onlineName || '';
+  nameInput.value = savedName;
   const params = new URLSearchParams(location.search);
   const invited = (params.get('room') || '').toUpperCase().slice(0, 4);
+  const validInvite = /^[A-Z]{4}$/.test(invited);
   if (invited) codeInput.value = invited;
 
   if (!p2pSupported()) {
     note.textContent = '이 브라우저는 온라인 대전을 지원하지 않습니다. 크롬·사파리·삼성 인터넷에서 열어 주세요.';
+    if (validInvite) showInvite(invited, savedName, { unsupported: true });
     return;
   }
-  note.textContent = invited
-    ? `초대받은 방: ${invited} · 이름을 입력하고 참가하세요.`
-    : '방을 만들고 친구에게 코드를 알려 주세요. 방을 만든 사람의 브라우저가 게임을 진행하니, 게임이 끝날 때까지 화면을 켜 두세요.';
+  note.textContent = '방을 만들고 친구에게 코드를 알려 주세요. 방을 만든 사람의 브라우저가 게임을 진행하니, 게임이 끝날 때까지 화면을 켜 두세요.';
   controls.classList.remove('hidden');
 
-  const getName = () => {
-    const name = nameInput.value.trim();
+  const getName = (input) => {
+    const name = input.value.trim();
     if (!name) {
       toast('이름을 입력해 주세요.');
-      nameInput.focus();
+      input.focus();
       return null;
     }
     app.prefs.onlineName = name;
     savePrefs();
     return name;
   };
-  const busy = (fn) => async () => {
-    const buttons = controls.querySelectorAll('button');
+  const busy = (buttons, fn) => async () => {
     buttons.forEach((b) => (b.disabled = true));
     try {
       await fn();
@@ -1455,21 +1465,8 @@ async function setupOnlineStart() {
       buttons.forEach((b) => (b.disabled = false));
     }
   };
-  $('#btn-create-room').addEventListener('click', busy(async () => {
-    const name = getName();
-    if (!name) return;
-    const { code, token } = await createRoom(name);
-    connectOnline(code, token, name);
-  }));
-  $('#btn-join-room').addEventListener('click', busy(async () => {
-    const name = getName();
-    const code = codeInput.value.trim().toUpperCase();
-    if (!name) return;
-    if (!/^[A-Z]{4}$/.test(code)) {
-      toast('방 코드 4글자를 입력해 주세요.');
-      codeInput.focus();
-      return;
-    }
+  // 방에 참가: 같은 방에 참가한 적이 있으면 그 자리로 복귀
+  const join = async (code, name) => {
     const saved = loadOnlineSession();
     if (saved?.code === code) {
       connectOnline(code, saved.token, saved.name);
@@ -1477,6 +1474,25 @@ async function setupOnlineStart() {
     }
     const { token } = await joinRoom(code, name);
     connectOnline(code, token, name);
+  };
+
+  const startButtons = [...controls.querySelectorAll('button')];
+  $('#btn-create-room').addEventListener('click', busy(startButtons, async () => {
+    const name = getName(nameInput);
+    if (!name) return;
+    const { code, token } = await createRoom(name);
+    connectOnline(code, token, name);
+  }));
+  $('#btn-join-room').addEventListener('click', busy(startButtons, async () => {
+    const name = getName(nameInput);
+    const code = codeInput.value.trim().toUpperCase();
+    if (!name) return;
+    if (!/^[A-Z]{4}$/.test(code)) {
+      toast('방 코드 4글자를 입력해 주세요.');
+      codeInput.focus();
+      return;
+    }
+    await join(code, name);
   }));
   codeInput.addEventListener('keydown', (e) => e.key === 'Enter' && $('#btn-join-room').click());
   $('#btn-rejoin').addEventListener('click', () => {
@@ -1484,10 +1500,38 @@ async function setupOnlineStart() {
     if (saved) connectOnline(saved.code, saved.token, saved.name);
   });
 
-  // 초대 링크로 들어왔고 같은 방에 참가한 적이 있으면 바로 복귀
+  // 초대 화면: 이름 입력 → 참가하기
+  const inviteName = $('#invite-name');
+  const inviteJoin = $('#btn-invite-join');
+  inviteJoin.addEventListener('click', busy([inviteJoin], async () => {
+    const name = getName(inviteName);
+    if (!name) return;
+    await join(invited, name);
+  }));
+  inviteName.addEventListener('keydown', (e) => e.key === 'Enter' && inviteJoin.click());
+
+  // 초대 링크로 들어왔고 같은 방에 참가한 적이 있으면 바로 복귀, 아니면 초대 화면
   const saved = loadOnlineSession();
   if (saved && (!invited || saved.code === invited)) connectOnline(saved.code, saved.token, saved.name);
-  else if (invited) nameInput.focus();
+  else if (validInvite) showInvite(invited, savedName);
+}
+
+function showInvite(code, name, { unsupported = false } = {}) {
+  showScreen('invite-screen');
+  $('#invite-code').value = code;
+  $('#invite-name').value = name;
+  const note = $('#invite-note');
+  note.classList.toggle('hidden', !unsupported);
+  note.textContent = unsupported ? '이 브라우저는 온라인 대전을 지원하지 않습니다. 크롬·사파리·삼성 인터넷에서 열어 주세요.' : '';
+  $('#btn-invite-join').disabled = unsupported;
+  $('#invite-name').disabled = unsupported;
+  paintLogo($('#invite-logo'));
+  $('#btn-invite-home').onclick = () => {
+    clearInviteParam();
+    showStart();
+  };
+  // 휴대폰에서 키보드가 화면을 가리지 않도록, 이름이 비어 있을 때만 바로 입력하게 한다
+  if (!unsupported && !name) $('#invite-name').focus();
 }
 
 // ---------- 레이아웃 ----------

@@ -76,7 +76,7 @@ h1, h2, h3, .btn, .tabs button, .seg button { font-family: var(--font); font-wei
 .btn .cost img { width: 15px; height: 15px; }
 
 /* 시작 화면 */
-#start-screen, #lobby-screen {
+#start-screen, #lobby-screen, #invite-screen {
   min-height: 100vh;
   min-height: 100dvh;
   display: flex;
@@ -119,6 +119,27 @@ h1, h2, h3, .btn, .tabs button, .seg button { font-family: var(--font); font-wei
 .join-row .btn { flex: none; }
 .invite-row input { flex: 1; font-size: 12px; }
 .rules-btn { margin-top: 16px; width: 100%; }
+/* 초대 화면: 방 코드는 미리 채워 두고 이름만 입력 */
+.invite-box { display: flex; flex-direction: column; gap: 12px; text-align: left; }
+.invite-box #invite-logo { width: 300px; height: 110px; max-width: 100%; display: block; margin: -4px auto -8px; }
+.invite-box h1, .invite-box .subtitle { text-align: center; }
+.invite-box .subtitle { margin-bottom: 4px; }
+#invite-code { text-align: center; font-size: 26px; font-weight: 700; letter-spacing: 10px; text-indent: 10px; background: var(--paper-2); color: var(--ink); cursor: default; }
+#invite-code:focus { outline: none; }
+#invite-name { font-size: 17px; padding: 11px 12px; }
+/* 가로 휴대폰: 그림을 빼고 촘촘하게 */
+@media (orientation: landscape) and (max-height: 520px) {
+  #invite-screen { padding: 6px 16px; }
+  .invite-box { gap: 7px; padding: 12px 18px 8px; }
+  .invite-box #invite-logo { display: none; }
+  .invite-box h1 { font-size: 22px; margin: 0; }
+  .invite-box .subtitle { display: none; }
+  #invite-code { font-size: 20px; padding: 6px 10px; }
+  #invite-name { padding: 8px 12px; }
+  .invite-box .btn.big { min-height: 44px; padding: 8px 20px; }
+}
+.link-btn { align-self: center; font: inherit; font-size: 13px; color: var(--muted); background: none; border: none; padding: 6px 8px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.link-btn:hover { color: var(--ink); }
 .lobby-title { font-size: 28px; margin: 0; color: var(--ink); }
 .room-code { font-size: 48px; font-weight: 700; letter-spacing: 10px; margin: 6px 0 12px; color: var(--ink); }
 .lobby-seats { list-style: none; padding: 0; margin: 14px 0; display: flex; flex-direction: column; gap: 8px; text-align: left; }
@@ -583,7 +604,7 @@ h1, h2, h3, .btn, .tabs button, .seg button { font-family: var(--font); font-wei
 .rotate-phone i { position: absolute; left: 50%; bottom: 6px; width: 14px; height: 4px; margin-left: -7px; border-radius: 2px; background: var(--ink); }
 @keyframes rotate-hint { 0%, 20% { transform: rotate(0); } 50%, 75% { transform: rotate(-90deg); } 100% { transform: rotate(0); } }
 .rotate-title { margin: 0; font-weight: 700; font-size: 22px; }
-.rotate-note { margin: 0 0 8px; opacity: 0.85; }
+.rotate-note { margin: 0 0 8px; opacity: 0.85; word-break: keep-all; }
 
 @media (prefers-reduced-motion: reduce) {
   /* 주사위 연출(.dice-stage)은 설정과 상관없이 항상 움직인다 */

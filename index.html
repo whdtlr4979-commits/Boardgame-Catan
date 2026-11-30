@@ -7,8 +7,8 @@
   <meta name="description" content="PC와 모바일에서 친구·컴퓨터와 즐기는 카탄 보드게임">
   <title>카탄 개척자</title>
   <script>
-    // 카카오톡 안의 브라우저로 열리면 기기의 기본 브라우저(크롬·삼성 인터넷·사파리)로 다시 연다.
-    // 초대 링크(?room=...)도 그대로 넘긴다.
+    // 카카오톡 안의 브라우저로 열리면 기기의 기본 브라우저(아이폰은 사파리, 안드로이드는 크롬·삼성 인터넷)로 넘긴다.
+    // 초대 링크(?room=...)도 그대로 넘긴다. 넘기는 일은 안내 화면이 만들어진 뒤 맨 아래에서 한다.
     (function () {
       if (!/KAKAOTALK/i.test(navigator.userAgent)) return;
       document.documentElement.classList.add('in-kakao');
@@ -63,6 +63,24 @@
       </div>
     </section>
 
+    <!-- 초대 링크로 들어왔을 때: 이름만 입력하고 바로 참가 -->
+    <section id="invite-screen" class="screen hidden">
+      <div class="start-box panel invite-box">
+        <canvas id="invite-logo" aria-hidden="true"></canvas>
+        <h1>카탄 개척자</h1>
+        <p class="subtitle">친구가 보낸 방에 참가해요.</p>
+        <label class="field" for="invite-code">방 코드
+          <input id="invite-code" type="text" readonly tabindex="-1">
+        </label>
+        <label class="field" for="invite-name">내 이름
+          <input id="invite-name" type="text" maxlength="10" autocomplete="nickname" enterkeyhint="go">
+        </label>
+        <p class="online-note hidden" id="invite-note"></p>
+        <button type="button" id="btn-invite-join" class="btn primary big">참가하기</button>
+        <button type="button" id="btn-invite-home" class="link-btn">처음 화면으로</button>
+      </div>
+    </section>
+
     <!-- 온라인 대기실 -->
     <section id="lobby-screen" class="screen hidden">
       <div class="start-box panel">
@@ -111,8 +129,8 @@
     <div id="toast" class="hidden"></div>
     <!-- 카카오톡 앱 안에서 열렸을 때: 외부 브라우저로 여는 안내 -->
     <div id="kakao-overlay" role="alertdialog" aria-label="외부 브라우저 안내">
-      <p class="rotate-title">외부 브라우저로 여는 중이에요</p>
-      <p class="rotate-note">카카오톡 안에서는 게임이 제대로 동작하지 않을 수 있어요.<br>크롬·삼성 인터넷·사파리 같은 브라우저에서 열어 주세요.</p>
+      <p class="rotate-title">브라우저로 여는 중이에요</p>
+      <p class="rotate-note">카카오톡 안에서는 게임이 제대로 동작하지 않아서<br>사파리·크롬 같은 브라우저로 옮겨 열어요.</p>
       <a id="kakao-open" class="btn primary" href="#">외부 브라우저로 열기</a>
       <p class="rotate-note small">열리지 않으면 오른쪽 아래 <b>⋮</b> 또는 <b>공유</b> 버튼 → <b>다른 브라우저로 열기</b>를 눌러 주세요.</p>
     </div>
@@ -125,11 +143,20 @@
     </div>
   </div>
   <script>
-    // 안내 화면을 먼저 그린 뒤 외부 브라우저로 넘긴다 (실패해도 버튼으로 다시 시도)
-    if (window.KAKAO_EXTERNAL_URL) {
-      document.getElementById('kakao-open').href = window.KAKAO_EXTERNAL_URL;
-      setTimeout(function () { location.href = window.KAKAO_EXTERNAL_URL; }, 300);
-    }
+    // 카카오톡: 안내 화면이 만들어졌으니 바로 외부 브라우저로 넘긴다 (카카오톡 공식 주소 kakaotalk://web/openExternal).
+    // 머리에서 넘기면 페이지 읽기가 멈춰 빈 화면이 될 수 있어 여기서 한다. 안 넘어가면 버튼으로 다시 시도.
+    (function () {
+      var external = window.KAKAO_EXTERNAL_URL;
+      if (!external) return;
+      document.getElementById('kakao-open').href = external;
+      // 외부 브라우저가 열려 카카오톡이 뒤로 갔다가 돌아오면, 남아 있는 카카오톡 안 브라우저 창을 닫는다
+      var left = false;
+      document.addEventListener('visibilitychange', function () {
+        if (document.hidden) left = true;
+        else if (left) location.href = /iPhone|iPad|iPod/i.test(navigator.userAgent) ? 'kakaoweb://closeBrowser' : 'kakaotalk://inappbrowser/close';
+      });
+      location.href = external;
+    })();
   </script>
   <script type="module" src="js/main.js"></script>
 </body>
