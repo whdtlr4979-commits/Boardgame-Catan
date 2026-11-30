@@ -1,0 +1,157 @@
+/* 미니멀 디자인: 인쇄된 지도처럼 평평한 섬, 나머지 화면은 조용하게.
+   html[data-theme="minimal"]일 때만 적용된다 (기본은 클래식). */
+[data-theme='minimal'] {
+  --m-bg: #e6eaec;
+  --m-surface: #ffffff;
+  --m-ink: #22303a;
+  --m-muted: #6e7b85;
+  --m-line: #cdd4d9;
+  --m-soft: #f2f4f5;
+  --m-wheat: #d9a82b;
+  --m-red: #c4402f;
+  --ink: var(--m-ink);
+  --muted: var(--m-muted);
+  --paper: var(--m-surface);
+  --paper-2: var(--m-soft);
+  --paper-edge: var(--m-line);
+  --gold: var(--m-wheat);
+  --accent: var(--m-red);
+  --accent-dark: #9e2f22;
+  --green: #2f7d5b;
+  --green-dark: #23604a;
+  --blue: var(--m-ink);
+  --display: 'IBM Plex Sans KR', 'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif;
+  --body: 'IBM Plex Sans KR', 'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif;
+  --radius: 10px;
+  --shadow: none;
+}
+
+[data-theme='minimal'] body { background: var(--m-bg); background-image: none; color: var(--m-ink); }
+[data-theme='minimal'] h1, [data-theme='minimal'] h2, [data-theme='minimal'] h3,
+[data-theme='minimal'] .btn, [data-theme='minimal'] .tabs button, [data-theme='minimal'] .seg button { font-weight: 600; letter-spacing: -0.01em; }
+
+/* 면: 그림자 대신 가는 선 */
+[data-theme='minimal'] .panel { background: var(--m-surface); border: 1px solid var(--m-line); box-shadow: none; }
+
+/* 버튼: 평평한 면, 주 행동만 진하게 */
+[data-theme='minimal'] .btn {
+  color: var(--m-ink);
+  background: var(--m-surface);
+  border: 1px solid var(--m-line);
+  border-radius: 8px;
+  box-shadow: none;
+  text-shadow: none;
+  padding: 9px 14px;
+  transition: background 0.12s, border-color 0.12s;
+}
+[data-theme='minimal'] .btn:hover:not(:disabled) { filter: none; border-color: var(--m-ink); }
+[data-theme='minimal'] .btn:active:not(:disabled) { transform: none; box-shadow: none; background: var(--m-soft); }
+[data-theme='minimal'] .btn:disabled { filter: none; opacity: 0.4; }
+[data-theme='minimal'] .btn.primary { color: #fff; background: var(--m-ink); border-color: var(--m-ink); box-shadow: none; }
+[data-theme='minimal'] .btn.primary:hover:not(:disabled) { background: #33444f; }
+[data-theme='minimal'] .btn.primary:active:not(:disabled) { background: #1a252d; box-shadow: none; }
+[data-theme='minimal'] .btn.danger { color: var(--m-red); background: var(--m-surface); border-color: #e3b8b1; box-shadow: none; }
+[data-theme='minimal'] .btn.active { color: var(--m-ink); background: #fbefcf; border-color: var(--m-wheat); box-shadow: inset 0 0 0 1px var(--m-wheat); }
+[data-theme='minimal'] .btn.big { font-size: 17px; padding: 12px 20px; }
+[data-theme='minimal'] .btn img { filter: none; }
+[data-theme='minimal'] .btn .cost { background: var(--m-soft); border-radius: 5px; }
+[data-theme='minimal'] .btn.primary .cost { background: rgba(255, 255, 255, 0.9); }
+[data-theme='minimal'] .btn:focus-visible { outline: 2px solid var(--m-ink); outline-offset: 2px; }
+
+/* 시작 화면 */
+[data-theme='minimal'] .start-box h1 { font-size: 30px; font-weight: 700; color: var(--m-ink); letter-spacing: -0.02em; }
+[data-theme='minimal'] .seg { background: var(--m-soft); border-radius: 8px; }
+[data-theme='minimal'] .seg button { border-radius: 6px; font-weight: 500; }
+[data-theme='minimal'] .seg button.on { background: var(--m-surface); color: var(--m-ink); box-shadow: inset 0 0 0 1px var(--m-line); }
+[data-theme='minimal'] .seat .swatch, [data-theme='minimal'] .swatch, [data-theme='minimal'] .avatar { box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.18); }
+[data-theme='minimal'] .seat input, [data-theme='minimal'] .field input, [data-theme='minimal'] .join-row input,
+[data-theme='minimal'] .invite-row input, [data-theme='minimal'] .seat select { border-radius: 8px; border-color: var(--m-line); }
+[data-theme='minimal'] .seat select { background: var(--m-surface); }
+[data-theme='minimal'] .seat input:focus, [data-theme='minimal'] .field input:focus, [data-theme='minimal'] .join-row input:focus { outline: 2px solid var(--m-ink); }
+[data-theme='minimal'] .online-box { border-top: 1px solid var(--m-line); }
+[data-theme='minimal'] .online-box h2 { font-size: 17px; color: var(--m-ink); }
+[data-theme='minimal'] .lobby-title { color: var(--m-ink); }
+[data-theme='minimal'] .room-code { font-weight: 700; letter-spacing: 10px; color: var(--m-ink); }
+[data-theme='minimal'] .lobby-seats li { border-radius: 8px; }
+[data-theme='minimal'] .lobby-seats .tag.me, [data-theme='minimal'] .tag.me { background: var(--m-ink); color: #fff; }
+
+/* 위쪽 차례 표시: 밝은 바탕이므로 진한 글자 */
+[data-theme='minimal'] #topbar { color: var(--m-ink); }
+[data-theme='minimal'] #turn-info { text-shadow: none; }
+[data-theme='minimal'] .turn-name { font-weight: 700; font-size: 18px; }
+[data-theme='minimal'] .phase-chip { font-weight: 600; color: var(--m-ink); background: transparent; box-shadow: inset 0 0 0 1.5px var(--m-wheat); }
+[data-theme='minimal'] .turn-no { color: var(--m-muted); opacity: 1; }
+[data-theme='minimal'] #ticker { background: var(--m-surface); color: var(--m-ink); border: 1px solid var(--m-line); }
+[data-theme='minimal'] .net-status { background: var(--m-ink); }
+[data-theme='minimal'] .net-status.bad { background: var(--m-red); }
+[data-theme='minimal'] #prompt { color: var(--m-ink); text-shadow: none; font-weight: 600; }
+[data-theme='minimal'] #actions .hand-note { color: var(--m-muted) !important; text-shadow: none; } /* 글자색이 인라인으로 지정돼 있어 덮어쓴다 */
+
+/* 작은 주사위: 흰 바탕에 진한 눈 */
+[data-theme='minimal'] .die { background: var(--m-surface); border: 1.5px solid var(--m-ink); box-shadow: none; border-radius: 7px; }
+[data-theme='minimal'] .die i { background: var(--m-ink); }
+[data-theme='minimal'] .die.red { background: var(--m-ink); border-color: var(--m-ink); box-shadow: none; }
+[data-theme='minimal'] .die.red i { background: #fff; }
+
+/* 가운데 주사위 연출: 평평한 주사위 두 개와 큰 숫자 */
+[data-theme='minimal'] .dice-stage { background: rgba(230, 234, 236, 0.55); }
+[data-theme='minimal'] .die.fallback { border-width: 2px; border-radius: 12px; }
+[data-theme='minimal'] .die-shadow { background: radial-gradient(closest-side, rgba(34, 48, 58, 0.25), transparent); }
+[data-theme='minimal'] .dice-total b {
+  font-weight: 700;
+  color: var(--m-ink);
+  background: none;
+  -webkit-text-fill-color: currentColor;
+  -webkit-text-stroke: 0;
+  filter: none;
+}
+[data-theme='minimal'] .dice-total.seven b { color: var(--m-red); background: none; -webkit-text-fill-color: currentColor; filter: none; }
+[data-theme='minimal'] .dice-total small { color: var(--m-red); text-shadow: none; font-weight: 600; }
+[data-theme='minimal'] .dice-total .rays { display: none; }
+
+/* 플레이어 카드 */
+[data-theme='minimal'] .pcard { border-top-width: 3px; }
+[data-theme='minimal'] .pcard.current { transform: none; box-shadow: 0 0 0 2px var(--m-wheat); }
+[data-theme='minimal'] .pcard.winner { box-shadow: 0 0 0 2px var(--m-wheat); }
+[data-theme='minimal'] .pcard .vp { font-weight: 700; }
+[data-theme='minimal'] .vpbar { background: var(--m-soft); }
+[data-theme='minimal'] .stat { background: var(--m-surface); box-shadow: inset 0 0 0 1px var(--m-line); border-radius: 6px; }
+[data-theme='minimal'] .stat b { font-weight: 700; }
+[data-theme='minimal'] .stat.warn { background: var(--m-red); box-shadow: none; animation: none; }
+[data-theme='minimal'] .stat.award { background: #fbefcf; box-shadow: inset 0 0 0 1.5px var(--m-wheat); }
+[data-theme='minimal'] .stat.award small { color: #7a5a10; }
+[data-theme='minimal'] .stat .plus { background: var(--m-wheat); color: var(--m-ink); border-color: var(--m-surface); box-shadow: none; }
+[data-theme='minimal'] .stat .plus.alert { background: var(--m-surface); color: var(--m-red); border-color: var(--m-red); }
+[data-theme='minimal'] .pstatus { color: var(--m-ink); font-weight: 600; }
+[data-theme='minimal'] .gain { color: var(--m-ink); background: var(--m-surface); border-color: var(--m-ink); box-shadow: none; }
+[data-theme='minimal'] .tag { background: var(--m-soft); }
+
+/* 손패: 자원 색은 위쪽 띠로만 */
+[data-theme='minimal'] .rcard { background: var(--m-surface); border: 1px solid var(--m-line); border-top: 4px solid var(--res); border-radius: 8px; box-shadow: none; }
+[data-theme='minimal'] .rcard img { background: transparent; box-shadow: none; padding: 0; }
+[data-theme='minimal'] .rcard .n { font-weight: 700; }
+[data-theme='minimal'] .rcard.zero { opacity: 0.35; filter: none; }
+[data-theme='minimal'] .rcard.gain { animation: none; box-shadow: 0 0 0 2px var(--m-wheat); }
+[data-theme='minimal'] .dcard { background: var(--m-soft); border-color: var(--m-line); }
+[data-theme='minimal'] .supply { background: var(--m-soft); box-shadow: none; border: 1px solid var(--m-line); }
+[data-theme='minimal'] .supply-title, [data-theme='minimal'] .supply-name { color: var(--m-muted); }
+[data-theme='minimal'] .supply-name b { font-weight: 700; color: var(--m-ink); }
+[data-theme='minimal'] .piece { filter: none; }
+[data-theme='minimal'] .piece.used { opacity: 0.18; filter: grayscale(1); }
+
+/* 대화상자 */
+[data-theme='minimal'] .modal { background: rgba(34, 48, 58, 0.45); backdrop-filter: none; }
+[data-theme='minimal'] .modal-box { box-shadow: 0 12px 32px rgba(34, 48, 58, 0.25); }
+[data-theme='minimal'] .modal-box h2 { color: var(--m-ink); font-size: 19px; }
+[data-theme='minimal'] .counter { border-radius: 8px; }
+[data-theme='minimal'] .counter.sel { background: #fbefcf; border-color: var(--m-wheat); box-shadow: inset 0 0 0 1px var(--m-wheat); }
+[data-theme='minimal'] .tabs { border-radius: 8px; }
+[data-theme='minimal'] .tabs button { border-radius: 6px; }
+[data-theme='minimal'] .tabs button.on { box-shadow: inset 0 0 0 1px var(--m-line); }
+[data-theme='minimal'] .rules h3 { color: var(--m-ink); }
+[data-theme='minimal'] #toast { background: var(--m-ink); box-shadow: none; }
+
+/* 안내 화면 */
+[data-theme='minimal'] body.in-game #rotate-overlay, [data-theme='minimal'].in-kakao #kakao-overlay { background: var(--m-bg); color: var(--m-ink); }
+[data-theme='minimal'] .rotate-phone { border-color: var(--m-ink); }
+[data-theme='minimal'] .rotate-phone i { background: var(--m-ink); }

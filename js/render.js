@@ -4,6 +4,8 @@ import { PIPS, PLAYER_COLORS } from './constants.js';
 import { RES_COLORS, seeded, drawSettlement, drawCity, drawRoad, drawRobber, iconURL } from './art.js';
 import { paintTile, TILE_SCALE } from './terrain.js';
 import { pieceSprite, drawSprite } from './pieces3d.js';
+import { isMinimal, currentTheme } from './theme.js';
+import { drawMinimalBase, drawMinimalSettlement, drawMinimalCity, drawMinimalRoad, drawMinimalRobber } from './minimal.js';
 
 export const LOGICAL_W = 304;
 export const LOGICAL_H = 292;
@@ -263,8 +265,18 @@ export class BoardRenderer {
 
   // ---------- 정적 보드 ----------
   buildBase(board) {
-    const key = JSON.stringify([board.hexes, board.ports, this.canvas.width, this.canvas.height]);
+    const key = JSON.stringify([currentTheme(), board.hexes, board.ports, this.canvas.width, this.canvas.height]);
     if (key === this.baseKey) return;
+    if (isMinimal()) {
+      this.baseKey = key;
+      const base = this.base;
+      base.width = this.canvas.width;
+      base.height = this.canvas.height;
+      const ctx = base.getContext('2d');
+      ctx.setTransform(this.k, 0, 0, this.k, OX * this.k, OY * this.k);
+      drawMinimalBase(ctx, board);
+      return;
+    }
     // 항구 아이콘 이미지가 아직 안 불러졌으면 불러온 뒤 다시 그린다
     const pending = board.ports.filter((p) => p.type !== 'generic').map((p) => iconImage(p.type)).filter((img) => !img.complete);
     if (pending.length) {
@@ -354,9 +366,10 @@ export class BoardRenderer {
         if (state.board.hexes[h.id].number !== sum) continue;
         const blocked = state.board.robber === h.id;
         ctx.save();
+        const plain = isMinimal();
         ctx.shadowColor = blocked ? '#ff5a4a' : '#ffe680';
-        ctx.shadowBlur = 6 * k;
-        ctx.strokeStyle = blocked ? '#e74c3c' : '#ffd84a';
+        ctx.shadowBlur = plain ? 0 : 6 * k;
+        ctx.strokeStyle = plain ? (blocked ? '#c4402f' : '#22303a') : blocked ? '#e74c3c' : '#ffd84a';
         ctx.lineWidth = 1.8;
         ctx.beginPath();
         ctx.arc(h.x, h.y, TOKEN_R + 1.8, 0, Math.PI * 2);
@@ -367,8 +380,10 @@ export class BoardRenderer {
 
     // 말: 입체로 미리 그려 둔 조각 말 그림을 붙인다 (WebGL이 없으면 2D 그림)
     ctx.imageSmoothingQuality = 'high';
+    const flat = isMinimal();
     const road = (e, color) => {
       const [a, b] = TOPO.edges[e].v.map((v) => TOPO.vertices[v]);
+      if (flat) return drawMinimalRoad(ctx, a.x, a.y, b.x, b.y, color);
       const spr = pieceSprite('road', color.main, Math.atan2(b.y - a.y, b.x - a.x));
       if (spr) drawSprite(ctx, spr, (a.x + b.x) / 2, (a.y + b.y) / 2, ROAD_UNIT / spr.length);
       else drawRoad(ctx, a.x, a.y, b.x, b.y, color, k);
@@ -381,26 +396,32 @@ export class BoardRenderer {
     }
 
     const rh = TOPO.hexes[state.board.robber];
-    const robber = pieceSprite('robber');
-    if (robber) drawSprite(ctx, robber, rh.x - 15, rh.y + 8, ROBBER_UNIT);
+    const robber = !flat && pieceSprite('robber');
+    if (flat) drawMinimalRobber(ctx, rh.x - 15, rh.y + 7);
+    else if (robber) drawSprite(ctx, robber, rh.x - 15, rh.y + 8, ROBBER_UNIT);
     else drawRobber(ctx, rh.x - 15, rh.y + 7);
 
     const sorted = Object.entries(state.buildings).sort((a, b) => TOPO.vertices[a[0]].y - TOPO.vertices[b[0]].y);
     for (const [v, b] of sorted) {
       const vv = TOPO.vertices[v];
       const color = PLAYER_COLORS[state.players[b.player].color];
-      const spr = pieceSprite(b.type, color.main);
-      if (spr) drawSprite(ctx, spr, vv.x, vv.y + 3, BUILDING_UNIT);
+      const spr = !flat && pieceSprite(b.type, color.main);
+      if (flat) (b.type === 'city' ? drawMinimalCity : drawMinimalSettlement)(ctx, vv.x, vv.y, color);
+      else if (spr) drawSprite(ctx, spr, vv.x, vv.y + 3, BUILDING_UNIT);
       else if (b.type === 'city') drawCity(ctx, vv.x, vv.y, color);
       else drawSettlement(ctx, vv.x, vv.y, color);
     }
 
     // 선택할 수 있는 곳: 은은하게 맥박치는 빛
     const pulse = 0.5 + 0.5 * Math.sin(now / 260);
+    // 미니멀: 빛 대신 진한 테두리와 흰 바탕
+    const HL = flat
+      ? { ring: '#22303a', fill: (a) => `rgba(255,255,255,${a})`, hover: '#ffffff', hoverRing: '#22303a', gold: '#22303a', goldA: (a) => `rgba(34,48,58,${a})` }
+      : { ring: '#d99a1e', fill: (a) => `rgba(255,248,220,${a})`, hover: '#ffffff', hoverRing: '#ffffff', gold: '#ffd84a', goldA: (a) => `rgba(255,216,74,${a})` };
     const glow = (fn, hover) => {
       ctx.save();
       ctx.shadowColor = hover ? '#ffffff' : '#ffe27a';
-      ctx.shadowBlur = (hover ? 8 : 4 + pulse * 5) * k;
+      ctx.shadowBlur = flat ? 0 : (hover ? 8 : 4 + pulse * 5) * k;
       fn(hover);
       ctx.restore();
     };
@@ -410,10 +431,10 @@ export class BoardRenderer {
       glow((hv) => {
         ctx.beginPath();
         ctx.arc(vv.x, vv.y, hv ? 4.2 : 3 + pulse * 0.6, 0, Math.PI * 2);
-        ctx.fillStyle = hv ? '#ffffff' : `rgba(255,248,220,${0.75 + pulse * 0.25})`;
+        ctx.fillStyle = hv ? HL.hover : HL.fill(0.75 + pulse * 0.25);
         ctx.fill();
         ctx.lineWidth = 0.9;
-        ctx.strokeStyle = '#d99a1e';
+        ctx.strokeStyle = HL.ring;
         ctx.stroke();
       }, hover);
     }
@@ -427,10 +448,10 @@ export class BoardRenderer {
         ctx.rotate(Math.atan2(b.y - a.y, b.x - a.x));
         ctx.beginPath();
         ctx.roundRect ? ctx.roundRect(-5, -1.9, 10, 3.8, 1.9) : ctx.rect(-5, -1.9, 10, 3.8);
-        ctx.fillStyle = hv ? '#ffffff' : `rgba(255,248,220,${0.7 + pulse * 0.3})`;
+        ctx.fillStyle = hv ? HL.hover : HL.fill(0.7 + pulse * 0.3);
         ctx.fill();
         ctx.lineWidth = 0.8;
-        ctx.strokeStyle = '#d99a1e';
+        ctx.strokeStyle = HL.ring;
         ctx.stroke();
         ctx.restore();
       }, hover);
@@ -442,7 +463,7 @@ export class BoardRenderer {
         ctx.beginPath();
         ctx.arc(vv.x, vv.y, 8.5, 0, Math.PI * 2);
         ctx.lineWidth = hv ? 2 : 1.3;
-        ctx.strokeStyle = hv ? '#ffffff' : '#ffd84a';
+        ctx.strokeStyle = hv ? HL.hoverRing : HL.gold;
         ctx.stroke();
       }, hover);
     }
@@ -453,7 +474,7 @@ export class BoardRenderer {
         ctx.beginPath();
         ctx.arc(h.x, h.y, TOKEN_R + 3, 0, Math.PI * 2);
         ctx.lineWidth = hv ? 2.4 : 1.6;
-        ctx.strokeStyle = hv ? '#ffffff' : `rgba(255,216,74,${0.6 + pulse * 0.4})`;
+        ctx.strokeStyle = hv ? HL.hoverRing : HL.goldA(0.6 + pulse * 0.4);
         ctx.stroke();
       }, hover);
     }

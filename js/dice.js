@@ -5,6 +5,7 @@
 // 주사위는 WebGL로 그려 픽셀마다 빛을 계산하므로 표면이 매끈하고 반짝인다.
 // 기기의 '애니메이션 줄이기' 설정과 상관없이 항상 보여 준다.
 import { h } from './dom.js';
+import { isMinimal } from './theme.js';
 
 const PIP_LAYOUT = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
 
@@ -319,7 +320,8 @@ export function startRoll({ speed = 1, target = '#dice', over = '#board' } = {})
   stage.style.setProperty('--cy', `${cy}px`);
 
   const camera = makeCamera(W, H, cx, cy);
-  const renderer = createRenderer(canvas, W, H, camera);
+  // 미니멀 디자인은 평평한 주사위를 쓴다
+  const renderer = isMinimal() ? null : createRenderer(canvas, W, H, camera);
 
   const rnd = (a, b) => a + Math.random() * (b - a);
   // 화면 아래쪽(보는 사람 쪽)에서 던져 보드 안쪽으로 굴러간다

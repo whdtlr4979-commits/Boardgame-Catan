@@ -7,6 +7,7 @@ import { chooseAction, respondToTrade } from './ai.js';
 import { BoardRenderer, LOGICAL_W, LOGICAL_H } from './render.js';
 import { iconURL, pieceColors, drawLogo as paintLogo } from './art.js';
 import { h, $ } from './dom.js';
+import { THEMES, setTheme } from './theme.js';
 import { RULES_HTML } from './rules.js';
 import { dieEl, startRoll } from './dice.js';
 import { p2pSupported, createRoom, joinRoom, OnlineSession, stopHosting } from './net.js';
@@ -46,7 +47,7 @@ const app = {
   discardSent: null,
   sending: false,
   shownGameOver: false,
-  prefs: { speed: 'normal', playerCount: 4, seats: null },
+  prefs: { speed: 'normal', playerCount: 4, seats: null, theme: 'classic' },
 };
 
 // ---------- 저장 ----------
@@ -134,6 +135,39 @@ function closeModal() {
   $('#modal').classList.add('hidden');
   app.modalOpen = false;
   app.dialog = null;
+}
+
+// ---------- 디자인 ----------
+function applyTheme(theme, { persist = false } = {}) {
+  app.prefs.theme = setTheme(theme);
+  if (persist) savePrefs();
+  document.querySelectorAll('#theme-seg button').forEach((b) => b.classList.toggle('on', b.dataset.design === app.prefs.theme));
+  // 보드·아이콘을 새 디자인으로 다시 그린다
+  if (app.renderer) app.renderer.baseKey = null;
+  if (!$('#start-screen').classList.contains('hidden')) drawLogo();
+  if (app.game && !$('#game-screen').classList.contains('hidden')) refresh();
+  // 보드 숫자 글꼴이 늦게 도착하면 한 번 더 그린다
+  if (app.prefs.theme === 'minimal') {
+    document.fonts?.load('700 10px "IBM Plex Sans KR"').then(() => {
+      if (app.prefs.theme !== 'minimal') return;
+      if (app.renderer) {
+        app.renderer.baseKey = null;
+        app.renderer.draw();
+      }
+      if (!$('#start-screen').classList.contains('hidden')) drawLogo();
+    }).catch(() => {});
+  }
+}
+
+function themeSeg(onChange) {
+  return h('div', { class: 'seg' }, ...Object.entries(THEMES).map(([k, label]) => h('button', {
+    type: 'button',
+    class: app.prefs.theme === k ? 'on' : '',
+    onclick: () => {
+      applyTheme(k, { persist: true });
+      onChange?.();
+    },
+  }, label)));
 }
 
 // ---------- 시작 화면 ----------
@@ -1111,6 +1145,7 @@ function showMenu() {
       });
     }
     box.append(h('h2', {}, app.net ? `메뉴 · 방 ${app.room?.code ?? ''}` : '메뉴'),
+      h('div', { class: 'setting-row' }, h('span', { class: 'label' }, '디자인'), themeSeg(showMenu)),
       app.net ? null : h('div', { class: 'setting-row' }, h('span', { class: 'label' }, '컴퓨터 속도'), speedSeg),
       h('div', { class: 'start-actions' },
         h('button', { class: 'btn primary', onclick: () => { closeModal(); advance(); } }, '계속하기'),
@@ -1520,6 +1555,8 @@ function init() {
   loadPrefs();
   if (!app.prefs.seats) app.prefs.seats = defaultSeats();
   app.renderer = new BoardRenderer($('#board'));
+  applyTheme(app.prefs.theme);
+  document.querySelectorAll('#theme-seg button').forEach((b) => b.addEventListener('click', () => applyTheme(b.dataset.design, { persist: true })));
 
   document.querySelectorAll('#player-count button').forEach((b) => b.addEventListener('click', () => {
     app.prefs.playerCount = Number(b.dataset.n);

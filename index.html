@@ -17,8 +17,18 @@
   </script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jua&family=Noto+Sans+KR:wght@400;500;700&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=Jua&family=Noto+Sans+KR:wght@400;500;700&display=swap">
   <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/minimal.css">
+  <script>
+    // 저장된 디자인을 첫 화면부터 적용 (깜빡임 방지)
+    try {
+      if (JSON.parse(localStorage.getItem('pixel-catan-prefs-v1') || '{}').theme === 'minimal') {
+        document.documentElement.dataset.theme = 'minimal';
+        document.querySelector('meta[name="theme-color"]').setAttribute('content', '#e6eaec');
+      }
+    } catch (e) { /* 저장소를 못 쓰면 클래식 */ }
+  </script>
 </head>
 <body>
   <div id="app">
@@ -34,6 +44,13 @@
           <div class="seg" id="player-count">
             <button type="button" data-n="3">3명</button>
             <button type="button" data-n="4" class="on">4명</button>
+          </div>
+        </div>
+        <div class="setting-row">
+          <span class="label">디자인</span>
+          <div class="seg" id="theme-seg">
+            <button type="button" data-design="classic" class="on">클래식</button>
+            <button type="button" data-design="minimal">미니멀</button>
           </div>
         </div>
         <div id="seat-list"></div>
