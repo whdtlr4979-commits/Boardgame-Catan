@@ -10,7 +10,7 @@ import { h, $ } from './dom.js';
 import { RULES_HTML } from './rules.js';
 import { dieEl, startRoll } from './dice.js';
 import { p2pSupported, createRoom, joinRoom, OnlineSession, stopHosting } from './net.js';
-import { goLandscape, leaveLandscape, canLockLandscape } from './orientation.js';
+import { enterFullscreen, exitFullscreen } from './fullscreen.js';
 
 const SAVE_KEY = 'pixel-catan-save-v1';
 const PREF_KEY = 'pixel-catan-prefs-v1';
@@ -180,7 +180,7 @@ function showScreen(id) {
 function showStart() {
   clearTimeout(app.aiTimer);
   closeModal();
-  leaveLandscape();
+  exitFullscreen();
   showScreen('start-screen');
   $('#btn-continue').classList.toggle('hidden', !loadSave());
   $('#btn-rejoin').classList.toggle('hidden', !loadOnlineSession());
@@ -618,7 +618,7 @@ function renderActions() {
   if (!isHumanTurn() || !['roll', 'main'].includes(s.phase) || app.rolling) {
     const cur = s.players[s.current];
     const msg = app.rolling ? '주사위 굴리는 중…' : cur.isAI ? `${cur.name}이(가) 생각 중…` : app.net && s.current !== app.viewer ? `${cur.name}의 차례를 기다리는 중…` : '';
-    if (msg) el.append(h('div', { class: 'wide hand-note', style: { color: '#fff8e4' } }, msg));
+    if (msg) el.append(h('div', { class: 'wide hand-note' }, msg));
     return;
   }
   const p = s.current;
@@ -1202,8 +1202,10 @@ function connectOnline(code, token, name) {
   app.seen = null;
   app.stateKey = null;
   app.shownGameOver = false;
+  resetChat();
   app.net = new OnlineSession(code, token, { onView, onStatus: setNetStatus });
   app.net.connect();
+  $('#btn-chat').classList.remove('hidden');
 }
 
 function leaveOnline({ forget = false, message } = {}) {
@@ -1216,13 +1218,126 @@ function leaveOnline({ forget = false, message } = {}) {
   app.game = null;
   if (forget) forgetOnlineSession();
   $('#net-status').classList.add('hidden');
+  $('#btn-chat').classList.add('hidden');
+  resetChat();
   clearInviteParam();
   showStart();
   if (message) toast(message, 2600);
 }
 
+// ---------- 채팅 ----------
+const QUICK_CHAT = ['안녕하세요!', '좋아요', '잠깐만요', '교환할래요?', '잘했어요!', 'ㅋㅋㅋ', '한 판 더?'];
+const chat = { log: [], seen: null, you: null, open: false, popTimer: null };
+
+function resetChat() {
+  chat.log = [];
+  chat.seen = null;
+  chat.you = null;
+  closeChat();
+  updateChatBadges();
+}
+
+// 방장이 보낸 화면마다 들어 있는 최근 메시지 목록을 반영한다 (주사위 연출을 기다리지 않고 바로)
+function updateChat(view) {
+  if (!Array.isArray(view?.chat)) return;
+  chat.log = view.chat;
+  chat.you = view.you ?? chat.you;
+  const last = chat.log.at(-1)?.id ?? 0;
+  // 처음 받은 목록(지난 대화)은 알림 없이 읽은 것으로 친다
+  if (chat.seen === null) chat.seen = last;
+  const fresh = chat.log.filter((m) => m.id > chat.seen && m.seat !== chat.you);
+  if (chat.open) {
+    chat.seen = last;
+    renderChatLog();
+  } else if (fresh.length) {
+    popChat(fresh.at(-1));
+  }
+  updateChatBadges();
+}
+
+function unreadChat() {
+  return chat.seen === null ? 0 : chat.log.filter((m) => m.id > chat.seen && m.seat !== chat.you).length;
+}
+
+function updateChatBadges() {
+  const n = chat.open ? 0 : unreadChat();
+  for (const el of document.querySelectorAll('.chat-count')) {
+    el.textContent = n > 9 ? '9+' : String(n);
+    el.classList.toggle('hidden', n === 0);
+  }
+}
+
+function chatColor(seat) {
+  const pl = app.game?.state?.players?.[seat];
+  return (pl ? PLAYER_COLORS[pl.color] : PLAYER_COLORS[seat])?.main ?? '#999';
+}
+
+function renderChatLog() {
+  const list = $('#chat-log');
+  const atBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 40;
+  list.replaceChildren(...(chat.log.length ? chat.log.map((m) => h('li', { class: m.seat === chat.you ? 'mine' : '' },
+    m.seat === chat.you ? null : h('span', { class: 'who' }, h('i', { style: { background: chatColor(m.seat) } }), m.name),
+    h('span', { class: 'msg' }, m.text))) : [h('li', { class: 'empty' }, '아직 대화가 없어요. 인사를 건네 보세요!')]));
+  if (atBottom || !list.dataset.scrolled) list.scrollTop = list.scrollHeight;
+}
+
+function popChat(m) {
+  const el = $('#chat-pop');
+  el.replaceChildren(h('b', {}, m.name), m.text);
+  el.classList.add('hidden');
+  void el.offsetWidth; // 애니메이션을 처음부터 다시
+  el.classList.remove('hidden');
+  clearTimeout(chat.popTimer);
+  chat.popTimer = setTimeout(() => el.classList.add('hidden'), 3300);
+}
+
+function openChat() {
+  if (!app.net) return;
+  chat.open = true;
+  chat.seen = chat.log.at(-1)?.id ?? 0;
+  $('#chat-panel').classList.remove('hidden');
+  $('#chat-pop').classList.add('hidden');
+  delete $('#chat-log').dataset.scrolled;
+  renderChatLog();
+  updateChatBadges();
+  // 손가락 기기는 키보드가 화면을 가리지 않도록 바로 입력하지 않는다
+  if (!window.matchMedia('(pointer: coarse)').matches) $('#chat-input').focus();
+}
+
+function closeChat() {
+  chat.open = false;
+  $('#chat-panel').classList.add('hidden');
+  updateChatBadges();
+}
+
+async function sendChat(text) {
+  const msg = String(text || '').trim();
+  if (!msg || !app.net) return;
+  try {
+    await app.net.say(msg);
+  } catch (err) {
+    toast(err.message);
+  }
+}
+
+function setupChat() {
+  $('#btn-chat').addEventListener('click', () => (chat.open ? closeChat() : openChat()));
+  $('#btn-lobby-chat').addEventListener('click', () => (chat.open ? closeChat() : openChat()));
+  $('#btn-chat-close').addEventListener('click', closeChat);
+  $('#chat-log').addEventListener('scroll', (e) => (e.currentTarget.dataset.scrolled = '1'), { passive: true });
+  $('#chat-quick').replaceChildren(...QUICK_CHAT.map((t) => h('button', { type: 'button', onclick: () => sendChat(t) }, t)));
+  $('#chat-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const input = $('#chat-input');
+    const text = input.value;
+    input.value = '';
+    sendChat(text);
+  });
+}
+
 // 방장에게서 온 화면 상태는 순서대로 처리한다 (주사위 연출이 끝날 때까지 다음 상태를 기다림)
 function onView(view) {
+  updateChat(view);
   app.viewChain = app.viewChain.then(() => handleView(view)).catch((err) => console.error(err));
 }
 
@@ -1259,6 +1374,8 @@ function applyView(view) {
   app.viewer = view.you;
   if ($('#game-screen').classList.contains('hidden')) {
     closeModal();
+    // 대기실에서 열어 둔 채팅 창은 게임이 시작되면 닫아 보드를 보여 준다
+    if (!$('#lobby-screen').classList.contains('hidden')) closeChat();
     enterGame();
     onlineEvents(null, view.state);
     return;
@@ -1543,14 +1660,21 @@ function layout() {
   const wrap = $('#board-wrap');
   const desktop = window.matchMedia('(min-width: 960px) and (min-height: 521px)').matches;
   const landscapePhone = window.matchMedia('(orientation: landscape) and (max-height: 520px)').matches;
+  const portraitPhone = window.matchMedia('(orientation: portrait) and (max-width: 600px)').matches;
+  // 가로 휴대폰은 보드가 화면 높이를 다 쓰도록 안내 문구를 오른쪽 열 맨 위로 옮긴다
+  const prompt = $('#prompt');
+  const promptHome = landscapePhone ? $('#side') : wrap;
+  if (prompt.parentElement !== promptHome) {
+    if (landscapePhone) promptHome.prepend(prompt);
+    else promptHome.append(prompt);
+  }
   const availW = wrap.clientWidth - BOARD_FRAME * 2;
   let availH;
-  if (desktop || landscapePhone) {
+  if (desktop || landscapePhone || portraitPhone) {
     // 격자가 정해 준 보드 영역의 실제 높이에서 안내 문구와 테두리를 뺀다
     const style = getComputedStyle(wrap);
     const padding = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
-    const prompt = $('#prompt');
-    const promptH = prompt.offsetHeight + parseFloat(getComputedStyle(prompt).marginTop);
+    const promptH = prompt.parentElement === wrap ? prompt.offsetHeight + parseFloat(getComputedStyle(prompt).marginTop) : 0;
     availH = wrap.clientHeight - padding - promptH - BOARD_FRAME * 2;
   } else {
     availH = Math.max(window.innerHeight * 0.62, 260);
@@ -1571,7 +1695,7 @@ function init() {
     renderSeats();
   }));
   $('#btn-new').addEventListener('click', () => {
-    goLandscape();
+    enterFullscreen();
     if (app.prefs.seats.slice(0, app.prefs.playerCount).some((s) => !s.isAI)) {
       startNewGame();
       return;
@@ -1584,17 +1708,14 @@ function init() {
     }, { dismissable: true });
   });
   $('#btn-continue').addEventListener('click', () => {
-    goLandscape();
+    enterFullscreen();
     continueGame();
   });
-  // 가로 고정을 지원하는 기기는 안내 화면에서 바로 가로 전체 화면으로
-  $('#btn-landscape').classList.toggle('hidden', !canLockLandscape());
-  $('#btn-landscape').addEventListener('click', goLandscape);
   $('#btn-rules').addEventListener('click', () => showRules());
   $('#btn-menu').addEventListener('click', showMenu);
   $('#btn-add-ai').addEventListener('click', () => app.net?.lobby('addAI').catch((err) => toast(err.message)));
   $('#btn-start-online').addEventListener('click', () => {
-    goLandscape();
+    enterFullscreen();
     app.net?.lobby('start').catch((err) => toast(err.message));
   });
   $('#btn-leave-room').addEventListener('click', () => {
@@ -1641,8 +1762,10 @@ function init() {
     ro.observe($('#board-wrap'));
   }
   document.fonts?.ready.then(layout);
+  setupChat();
   window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && app.modalOpen && $('#modal').onclick) closeModal();
+    if (e.key === 'Escape' && chat.open && !app.modalOpen) closeChat();
+    else if (e.key === 'Escape' && app.modalOpen && $('#modal').onclick) closeModal();
     else if (e.key === 'Escape' && app.mode && S().phase === 'main') {
       app.mode = null;
       app.selected = null;

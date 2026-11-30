@@ -17,6 +17,10 @@ const MAX_PLAYERS = 4;
 const AI_NAMES = ['컴퓨터 A', '컴퓨터 B', '컴퓨터 C', '컴퓨터 D'];
 export const CODE_RE = /^[A-Z]{4}$/;
 const SAVE_FORMAT = 1;
+// 채팅: 방에 최근 메시지만 남기고, 한 사람이 너무 빨리 보내지 못하게 한다
+export const CHAT_KEEP = 50;
+export const CHAT_MAX_LEN = 120;
+const CHAT_GAP_MS = 400;
 
 // 브라우저와 Node 모두에서 쓰는 무작위 값
 const randomHex = (bytes) => Array.from(globalThis.crypto.getRandomValues(new Uint8Array(bytes)), (b) => b.toString(16).padStart(2, '0')).join('');
@@ -63,6 +67,8 @@ export class Room {
     // 방장이 방을 다시 열면 바뀌는 값. 참가자는 이 값이 바뀌면 버전 비교를 새로 시작한다.
     this.epoch = randomHex(4);
     this.onPersist = null;
+    this.chat = []; // { id, seat, name, text, at }
+    this.chatSeq = 0;
   }
 
   // ---------- 저장/복원 ----------
@@ -76,6 +82,8 @@ export class Room {
       version: this.version,
       closed: !!this.closed,
       touched: this.touched,
+      chat: this.chat,
+      chatSeq: this.chatSeq,
     };
   }
 
@@ -88,6 +96,8 @@ export class Room {
     room.version = data.version ?? 0;
     room.closed = !!data.closed;
     room.touched = data.touched ?? Date.now();
+    room.chat = Array.isArray(data.chat) ? data.chat.slice(-CHAT_KEEP) : [];
+    room.chatSeq = data.chatSeq ?? room.chat.at(-1)?.id ?? 0;
     return room;
   }
 
@@ -306,6 +316,20 @@ export class Room {
     }, delay);
   }
 
+  // ---------- 채팅 ----------
+  say(token, text) {
+    const seat = this.seatOf(token);
+    const clean = String(text ?? '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, CHAT_MAX_LEN);
+    if (!clean) throw new RoomError('메시지를 입력해 주세요.');
+    const s = this.seats[seat];
+    const now = Date.now();
+    if (s.lastChat && now - s.lastChat < CHAT_GAP_MS) throw new RoomError('조금 천천히 보내 주세요.', 429);
+    s.lastChat = now;
+    this.chat.push({ id: ++this.chatSeq, seat, name: s.name, text: clean, at: now });
+    if (this.chat.length > CHAT_KEEP) this.chat.splice(0, this.chat.length - CHAT_KEEP);
+    this.changed();
+  }
+
   // ---------- 동기화 ----------
   changed({ persist = true } = {}) {
     this.version++;
@@ -343,6 +367,7 @@ export class Room {
       seats: this.seats.map((s) => ({ name: s.name, isAI: s.isAI, online: s.isAI || s.connections > 0 })),
       started: this.started,
       trade: this.trade,
+      chat: this.chat.slice(),
     };
     if (!this.started) return { ...meta, state: null };
     const st = structuredClone(this.game.state);
