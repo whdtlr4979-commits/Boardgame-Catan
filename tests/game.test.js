@@ -155,6 +155,11 @@ test('발전 카드: 산 턴에는 사용 불가, 다음 턴부터 사용', () =
   s.players[2].resources.ore = 2;
   game.act(0, { type: 'playDev', card: 'monopoly', resource: 'ore' });
   assert.equal(s.players[0].resources.ore, 5);
+  // 누가 몇 장을 잃었는지 기록해 둔다 (잃은 사람에게 안내 창)
+  assert.deepEqual(s.lastMonopoly.lost, { 1: 3, 2: 2 });
+  assert.equal(s.lastMonopoly.total, 5);
+  assert.equal(s.lastMonopoly.player, 0);
+  assert.equal(s.lastMonopoly.resource, 'ore');
   assert.deepEqual(game.playableDevCards(0), []);
 });
 

@@ -143,6 +143,13 @@
       </form>
     </section>
     <div id="chat-pop" class="hidden" aria-hidden="true"></div>
+    <!-- 도둑·독점으로 카드를 잃었을 때 안내 -->
+    <section id="notice" class="panel hidden" role="alertdialog" aria-labelledby="notice-title" aria-describedby="notice-text">
+      <div class="notice-cards" id="notice-cards" aria-hidden="true"></div>
+      <h2 id="notice-title"></h2>
+      <p id="notice-text"></p>
+      <button type="button" id="btn-notice-ok" class="btn primary">확인</button>
+    </section>
     <!-- 카카오톡 앱 안에서 열렸을 때: 외부 브라우저로 여는 안내 -->
     <div id="kakao-overlay" role="alertdialog" aria-label="외부 브라우저 안내">
       <p class="notice-title">브라우저로 여는 중이에요</p>
