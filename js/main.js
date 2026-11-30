@@ -9,7 +9,7 @@ import { iconURL, pieceColors, drawLogo as paintLogo } from './art.js';
 import { h, $ } from './dom.js';
 import { RULES_HTML } from './rules.js';
 import { dieEl, startRoll } from './dice.js';
-import { serverAvailable, createRoom, joinRoom, OnlineSession } from './net.js';
+import { p2pSupported, createRoom, joinRoom, OnlineSession, stopHosting } from './net.js';
 import { goLandscape, leaveLandscape, canLockLandscape } from './orientation.js';
 
 const SAVE_KEY = 'pixel-catan-save-v1';
@@ -1149,7 +1149,7 @@ function forgetOnlineSession() {
   storage((ls) => ls.removeItem(ONLINE_KEY));
 }
 
-// 즉시 처리되는 행동 (은행 교역): 로컬은 바로 적용, 온라인은 서버 응답을 기다린다
+// 즉시 처리되는 행동 (은행 교역): 로컬은 바로 적용, 온라인은 방장의 응답을 기다린다
 function instantAction(action) {
   if (app.net) return app.net.act(action);
   return new Promise((resolve) => {
@@ -1190,7 +1190,7 @@ function setNetStatus(status, message) {
   el.classList.toggle('bad', status !== 'online');
   el.textContent = status === 'online' ? '' : '재연결 중…';
   const lobbyStatus = $('#lobby-status');
-  if (status !== 'online' && !$('#lobby-screen').classList.contains('hidden')) lobbyStatus.textContent = '서버와 다시 연결하는 중…';
+  if (status !== 'online' && !$('#lobby-screen').classList.contains('hidden')) lobbyStatus.textContent = '방장과 다시 연결하는 중…';
 }
 
 function connectOnline(code, token, name) {
@@ -1206,7 +1206,10 @@ function connectOnline(code, token, name) {
 }
 
 function leaveOnline({ forget = false, message } = {}) {
+  const code = app.net?.code ?? loadOnlineSession()?.code;
   if (app.net) app.net.close();
+  // 방장이 방을 끝내면 참가자들에게 알리고 방을 닫는다 (나중에 돌아올 때는 방을 계속 열어 둔다)
+  if (forget && code) stopHosting(code);
   app.net = null;
   app.room = null;
   app.game = null;
@@ -1216,7 +1219,7 @@ function leaveOnline({ forget = false, message } = {}) {
   if (message) toast(message, 2600);
 }
 
-// 서버에서 온 화면 상태는 순서대로 처리한다 (주사위 연출이 끝날 때까지 다음 상태를 기다림)
+// 방장에게서 온 화면 상태는 순서대로 처리한다 (주사위 연출이 끝날 때까지 다음 상태를 기다림)
 function onView(view) {
   app.viewChain = app.viewChain.then(() => handleView(view)).catch((err) => console.error(err));
 }
@@ -1421,12 +1424,13 @@ async function setupOnlineStart() {
   const invited = (params.get('room') || '').toUpperCase().slice(0, 4);
   if (invited) codeInput.value = invited;
 
-  const ok = await serverAvailable();
-  if (!ok) {
-    note.textContent = '온라인 대전은 게임 서버 주소로 접속했을 때 사용할 수 있습니다. (README의 서버 실행 방법 참고)';
+  if (!p2pSupported()) {
+    note.textContent = '이 브라우저는 온라인 대전을 지원하지 않습니다. 크롬·사파리·삼성 인터넷에서 열어 주세요.';
     return;
   }
-  note.textContent = invited ? `초대받은 방: ${invited} · 이름을 입력하고 참가하세요.` : '방을 만들고 친구에게 코드를 알려 주세요.';
+  note.textContent = invited
+    ? `초대받은 방: ${invited} · 이름을 입력하고 참가하세요.`
+    : '방을 만들고 친구에게 코드를 알려 주세요. 방을 만든 사람의 브라우저가 게임을 진행하니, 게임이 끝날 때까지 화면을 켜 두세요.';
   controls.classList.remove('hidden');
 
   const getName = () => {
