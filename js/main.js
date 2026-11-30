@@ -117,10 +117,11 @@ function aiDelay(base) {
 }
 
 // ---------- 모달 ----------
-function openModal(build, { dismissable = false, name = 'misc' } = {}) {
+function openModal(build, { dismissable = false, name = 'misc', wide = false } = {}) {
   const modal = $('#modal');
   const box = modal.querySelector('.modal-box');
   box.replaceChildren();
+  box.classList.toggle('wide', wide);
   build(box);
   modal.classList.remove('hidden');
   app.modalOpen = true;
@@ -1010,6 +1011,14 @@ function showMonopoly() {
   });
 }
 
+// 교역 창 맨 위: 지금 내 손에 있는 카드 (휴대폰에선 창이 손패를 가리므로)
+function myHandStrip(p) {
+  const res = S().players[p].resources;
+  return h('div', { class: 'my-hand', 'aria-label': '내 카드' },
+    h('span', { class: 'my-hand-label' }, '내 카드'),
+    ...RESOURCES.map((r) => h('span', { class: `mh${res[r] ? '' : ' zero'}`, 'data-res': r, title: RESOURCE_NAMES[r] }, resIcon(r, 18), h('b', {}, res[r]))));
+}
+
 function showTradeDialog(tab) {
   const s = S();
   const p = s.current;
@@ -1018,10 +1027,10 @@ function showTradeDialog(tab) {
     const tabs = h('div', { class: 'tabs' },
       h('button', { class: tab === 'bank' ? 'on' : '', onclick: () => showTradeDialog('bank') }, '은행 / 항구'),
       h('button', { class: tab === 'player' ? 'on' : '', onclick: () => showTradeDialog('player') }, '플레이어'));
-    box.append(h('h2', {}, '교역'), tabs);
+    box.append(h('h2', {}, '교역'), myHandStrip(p), tabs);
     if (tab === 'bank') buildBankTrade(box, p, g);
     else buildPlayerTrade(box, p, g);
-  }, { dismissable: true });
+  }, { dismissable: true, wide: true });
 }
 
 function buildBankTrade(box, p, g) {
@@ -1073,8 +1082,10 @@ function buildBankTrade(box, p, g) {
         ok.disabled = false;
       });
   };
-  box.append(h('div', { class: 'section-title' }, '줄 자원'), giveGrid, h('div', { class: 'section-title' }, '받을 자원'), getGrid,
-    h('div', { class: 'modal-actions' }, h('button', { class: 'btn', onclick: () => { closeModal(); refresh(); } }, '닫기'), ok));
+  box.append(h('div', { class: 'trade-cols' },
+    h('div', {}, h('div', { class: 'section-title' }, '줄 자원'), giveGrid),
+    h('div', {}, h('div', { class: 'section-title' }, '받을 자원'), getGrid)),
+  h('div', { class: 'modal-actions' }, h('button', { class: 'btn', onclick: () => { closeModal(); refresh(); } }, '닫기'), ok));
   draw();
 }
 
@@ -1093,7 +1104,7 @@ function buildPlayerTrade(box, p, g) {
     results.replaceChildren();
   };
   const giveGrid = counterGrid({ values: give, max: (r) => res[r], onChange: update, sub: (r) => `보유 ${res[r]}` });
-  const getGrid = counterGrid({ values: get, max: () => 9, onChange: update });
+  const getGrid = counterGrid({ values: get, max: () => 9, onChange: update, sub: (r) => `보유 ${res[r]}` });
   propose.onclick = () => {
     results.replaceChildren();
     const offer = { give: { ...give }, get: { ...get } };
@@ -1130,7 +1141,9 @@ function buildPlayerTrade(box, p, g) {
       results.append(row);
     });
   };
-  box.append(h('div', { class: 'section-title' }, '내가 줄 카드'), giveGrid, h('div', { class: 'section-title' }, '내가 받을 카드'), getGrid, results,
+  box.append(h('div', { class: 'trade-cols' },
+    h('div', {}, h('div', { class: 'section-title' }, '내가 줄 카드'), giveGrid),
+    h('div', {}, h('div', { class: 'section-title' }, '내가 받을 카드'), getGrid)), results,
     h('div', { class: 'modal-actions' }, h('button', { class: 'btn', onclick: () => { closeModal(); refresh(); } }, '닫기'), propose));
   update();
 }
@@ -1562,7 +1575,7 @@ function showTradeStatus(t) {
   const from = s.players[t.from];
   openModal((box) => {
     if (t.from === me) {
-      box.append(h('h2', {}, '교역 제안 중'),
+      box.append(h('h2', {}, '교역 제안 중'), myHandStrip(me),
         h('div', { class: 'trade-offer' }, '내가 주는 카드', cardList(t.give)),
         h('div', { class: 'trade-offer' }, '내가 받는 카드', cardList(t.get)));
       const list = h('div', { class: 'response-list' });
@@ -1581,7 +1594,7 @@ function showTradeStatus(t) {
       } }, '제안 취소')));
     } else {
       const r = t.responses[me];
-      box.append(h('h2', {}, `${from.name}의 교역 제안`),
+      box.append(h('h2', {}, `${from.name}의 교역 제안`), myHandStrip(me),
         h('div', { class: 'trade-offer' }, '내가 받는 카드', cardList(t.give)),
         h('div', { class: 'trade-offer' }, '내가 주는 카드', cardList(t.get)));
       if (r === 'pending') {
