@@ -201,7 +201,8 @@ h1, h2, h3, .btn, .tabs button, .seg button { font-family: var(--font); font-wei
 .die.dark i { background: #fff; }
 
 /* 주사위 연출: 평평한 주사위 두 개가 보드 위로 굴러온다 */
-.dice-stage { --ds: 64px; position: fixed; inset: 0; z-index: 70; pointer-events: none; overflow: hidden; background: rgba(230, 234, 236, 0.55); opacity: 0; transition: opacity 0.2s; }
+/* 주사위 둘레만 살짝 밝게 가린다 (손패·플레이어 상태는 굴리는 동안에도 그대로 보이게) */
+.dice-stage { --ds: 64px; position: fixed; inset: 0; z-index: 70; pointer-events: none; overflow: hidden; background: radial-gradient(circle at var(--cx, 50%) var(--cy, 50%), rgba(230, 234, 236, 0.75), rgba(230, 234, 236, 0.4) calc(var(--ds) * 1.6), transparent calc(var(--ds) * 2.6)); opacity: 0; transition: opacity 0.2s; }
 .dice-stage.show { opacity: 1; }
 .dice-stage.leaving { background: transparent; transition: background 0.3s; }
 .dice-stage.thud .dice-field { animation: dice-shake 0.32s ease-out; }
