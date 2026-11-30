@@ -287,11 +287,11 @@ h1, h2, h3, .btn, .tabs button, .seg button { font-family: var(--font); font-wei
   position: relative;
   min-width: 0;
 }
-.rcard[data-res='wood'] { --res: #4f8a3c; }
-.rcard[data-res='brick'] { --res: #c0623a; }
-.rcard[data-res='wool'] { --res: #92c75a; }
-.rcard[data-res='grain'] { --res: #e6b53c; }
-.rcard[data-res='ore'] { --res: #7d8794; }
+.rcard[data-res='wood'], .lost[data-res='wood'] { --res: #4f8a3c; }
+.rcard[data-res='brick'], .lost[data-res='brick'] { --res: #c0623a; }
+.rcard[data-res='wool'], .lost[data-res='wool'] { --res: #92c75a; }
+.rcard[data-res='grain'], .lost[data-res='grain'] { --res: #e6b53c; }
+.rcard[data-res='ore'], .lost[data-res='ore'] { --res: #7d8794; }
 .rcard img { width: 34px; height: 34px; }
 .rcard .n { font-weight: 700; font-size: 21px; line-height: 1.1; margin-top: 2px; }
 .rcard .nm { font-size: 11px; color: var(--muted); white-space: nowrap; }
@@ -401,6 +401,18 @@ h1, h2, h3, .btn, .tabs button, .seg button { font-family: var(--font); font-wei
 #chat-pop { position: fixed; z-index: 44; left: 50%; top: max(10px, env(safe-area-inset-top)); transform: translateX(-50%); max-width: min(420px, calc(100vw - 24px)); padding: 7px 14px; border-radius: 999px; background: var(--paper); border: 1px solid var(--ink); color: var(--ink); font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; animation: chat-pop 3.2s ease-out forwards; }
 #chat-pop b { margin-right: 6px; }
 @keyframes chat-pop { 0% { opacity: 0; transform: translate(-50%, -6px); } 8%, 85% { opacity: 1; transform: translate(-50%, 0); } 100% { opacity: 0; } }
+
+/* 카드를 잃었을 때 안내 창: 화면 가운데 위, 대화상자들보다 위 */
+#notice { position: fixed; z-index: 65; left: 50%; top: max(14%, env(safe-area-inset-top)); transform: translateX(-50%); width: min(340px, calc(100vw - 32px)); padding: 16px 18px 14px; text-align: center; border: 1px solid var(--ink); box-shadow: 0 16px 40px rgba(34, 48, 58, 0.3); animation: rise 0.18s ease-out; }
+#notice.hidden { display: none; }
+#notice h2 { margin: 8px 0 4px; font-size: 18px; }
+#notice p { margin: 0 0 14px; line-height: 1.5; word-break: keep-all; }
+#notice .btn { width: 100%; }
+.notice-cards { display: flex; justify-content: center; flex-wrap: wrap; gap: 4px; }
+.notice-cards .lost { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 52px; border-radius: 6px; background: var(--paper); border: 1px solid var(--paper-edge); border-top: 4px solid var(--res); }
+.notice-cards .lost img { width: 26px; height: 26px; }
+.notice-cards .lost::after { content: ''; position: absolute; left: 6px; right: 6px; top: 50%; height: 2px; background: var(--accent); transform: rotate(-35deg); }
+.notice-cards .more { align-self: center; font-weight: 700; color: var(--accent); margin-left: 2px; }
 
 /* 데스크톱: 보드는 왼쪽에 크게, 오른쪽 열에 차례 배너 → 플레이어 순위표 → 손패·행동 */
 @media (min-width: 960px) and (min-height: 521px) {

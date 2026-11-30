@@ -208,6 +208,7 @@ function continueGame() {
 }
 
 function enterGame() {
+  resetNotices();
   app.mode = null;
   app.selected = null;
   app.prevHand = null;
@@ -372,17 +373,107 @@ function afterAction(p, action) {
   const s = S();
   const v = app.viewer;
   if (action.type === 'rollDice' && s.dice && s.dice[0] + s.dice[1] === 7) toast('7! 도둑이 나타났습니다!');
-  if (action.type === 'moveRobber' && s.lastSteal && v !== null) {
+  if (action.type === 'moveRobber' && s.lastSteal) {
     const { thief, victim, resource } = s.lastSteal;
-    if (thief === v && victim !== undefined) toast(`${s.players[victim].name}에게서 ${RESOURCE_NAMES[resource]}을(를) 빼앗았습니다!`);
-    else if (victim === v) toast(`${s.players[thief].name}이(가) ${RESOURCE_NAMES[resource]}을(를) 빼앗아 갔습니다!`);
+    if (thief === v && victim !== undefined) toast(`${s.players[victim].name}에게서 ${josa(RESOURCE_NAMES[resource], '을', '를')} 빼앗았습니다!`);
+    // 잃은 사람에게는 안내 창 (같은 기기에서 여럿이 하면 그 사람 차례가 될 때 보여 준다)
+    if (victim !== undefined && !s.players[victim].isAI) noticeFor(victim, stealNotice(s, thief, resource));
     s.lastSteal = null;
+  }
+  if (action.type === 'playDev' && action.card === 'monopoly' && s.lastMonopoly) {
+    monopolyEvents(s, s.lastMonopoly, v, (i, n) => !s.players[i].isAI && noticeFor(i, monopolyNotice(s, s.lastMonopoly, n)));
   }
   if (action.type === 'buyDevCard' && s.lastDevBought?.player === v) toast(`발전 카드: [${DEV_NAMES[s.lastDevBought.type]}]`);
 }
 
+// ---------- 카드를 잃었을 때 안내 창 ----------
+// 받침에 맞는 조사 (한글이 아니면 '이(가)'처럼 둘 다)
+function josa(word, withBatchim, without) {
+  const code = String(word).trim().slice(-1).charCodeAt(0) - 0xac00;
+  if (code < 0 || code > 11171) return `${word}${withBatchim}(${without})`;
+  return word + (code % 28 ? withBatchim : without);
+}
+
+const notices = { queue: [], waiting: {} }; // waiting: 같은 기기 플레이에서 그 사람 차례를 기다리는 안내
+
+function stealNotice(s, thief, resource) {
+  const who = s.players[thief].name;
+  return {
+    title: '도둑에게 카드를 잃었어요',
+    text: `${josa(who, '이', '가')} 도둑으로 내 ${resource ? RESOURCE_NAMES[resource] : '카드'} 1장을 가져갔어요.`,
+    cards: resource ? { [resource]: 1 } : {},
+  };
+}
+
+function monopolyNotice(s, m, n) {
+  return {
+    title: '독점으로 카드를 잃었어요',
+    text: `${josa(s.players[m.player].name, '이', '가')} 독점 카드로 ${josa(RESOURCE_NAMES[m.resource], '을', '를')} 모두 가져갔어요. 내 ${RESOURCE_NAMES[m.resource]} ${n}장을 잃었어요.`,
+    cards: { [m.resource]: n },
+  };
+}
+
+// 독점: 쓴 사람과 잃지 않은 사람은 짧은 알림, 잃은 사람은 lost(i, 장수)로 안내 창
+function monopolyEvents(s, m, me, lost) {
+  const res = RESOURCE_NAMES[m.resource];
+  if (m.player === me) toast(`${res} ${m.total}장을 독점했습니다!`);
+  else if (me !== null && me !== undefined && !m.lost[me]) toast(`${s.players[m.player].name}: ${res} 독점 (잃은 카드 없음)`);
+  for (const [i, n] of Object.entries(m.lost)) lost(Number(i), n);
+}
+
+function noticeFor(p, notice) {
+  if (app.net) {
+    if (p === app.viewer) showNotice(notice);
+    return;
+  }
+  (notices.waiting[p] ||= []).push(notice);
+  flushNotices();
+}
+
+function flushNotices() {
+  const v = app.viewer;
+  if (v === null || v === undefined || !notices.waiting[v]?.length) return;
+  for (const n of notices.waiting[v].splice(0)) showNotice(n);
+}
+
+function showNotice(notice) {
+  notices.queue.push(notice);
+  if (notices.queue.length === 1) renderNotice();
+}
+
+function renderNotice() {
+  const n = notices.queue[0];
+  const el = $('#notice');
+  if (!n) {
+    el.classList.add('hidden');
+    return;
+  }
+  const cards = [];
+  for (const [r, count] of Object.entries(n.cards)) {
+    for (let i = 0; i < Math.min(count, 5); i++) cards.push(h('span', { class: 'lost', 'data-res': r }, resIcon(r, 26)));
+    if (count > 5) cards.push(h('span', { class: 'more' }, `+${count - 5}`));
+  }
+  $('#notice-cards').replaceChildren(...cards);
+  $('#notice-title').textContent = n.title;
+  $('#notice-text').textContent = n.text;
+  el.classList.remove('hidden');
+  $('#btn-notice-ok').focus({ preventScroll: true });
+}
+
+function closeNotice() {
+  notices.queue.shift();
+  renderNotice();
+}
+
+function resetNotices() {
+  notices.queue = [];
+  notices.waiting = {};
+  renderNotice();
+}
+
 // ---------- 화면 갱신 ----------
 function refresh() {
+  flushNotices();
   if (!app.game) return;
   renderTopbar();
   renderDice();
@@ -1224,6 +1315,7 @@ function leaveOnline({ forget = false, message } = {}) {
   $('#net-status').classList.add('hidden');
   $('#btn-chat').classList.add('hidden');
   resetChat();
+  resetNotices();
   clearInviteParam();
   showStart();
   if (message) toast(message, 2600);
@@ -1392,7 +1484,7 @@ function applyView(view) {
 function onlineEvents(prev, s) {
   const me = app.viewer;
   if (!app.seen) {
-    app.seen = { roll: s.rollId, steal: s.lastSteal?.id, dev: s.lastDevBought?.id };
+    app.seen = { roll: s.rollId, steal: s.lastSteal?.id, dev: s.lastDevBought?.id, mono: s.lastMonopoly?.id };
     return;
   }
   if (prev) app.prevHand = { ...prev.players[me].resources };
@@ -1404,8 +1496,12 @@ function onlineEvents(prev, s) {
   if (s.lastSteal && s.lastSteal.id !== app.seen.steal) {
     app.seen.steal = s.lastSteal.id;
     const { thief, victim, resource } = s.lastSteal;
-    if (resource && thief === me) toast(`${s.players[victim].name}에게서 ${RESOURCE_NAMES[resource]}을(를) 빼앗았습니다!`);
-    else if (resource && victim === me) toast(`${s.players[thief].name}이(가) ${RESOURCE_NAMES[resource]}을(를) 빼앗아 갔습니다!`);
+    if (resource && thief === me) toast(`${s.players[victim].name}에게서 ${josa(RESOURCE_NAMES[resource], '을', '를')} 빼앗았습니다!`);
+    else if (victim === me) showNotice(stealNotice(s, thief, resource));
+  }
+  if (s.lastMonopoly && s.lastMonopoly.id !== app.seen.mono) {
+    app.seen.mono = s.lastMonopoly.id;
+    monopolyEvents(s, s.lastMonopoly, me, (i, n) => i === me && showNotice(monopolyNotice(s, s.lastMonopoly, n)));
   }
   if (s.lastDevBought && s.lastDevBought.id !== app.seen.dev) {
     app.seen.dev = s.lastDevBought.id;
@@ -1771,8 +1867,10 @@ function init() {
   }
   document.fonts?.ready.then(layout);
   setupChat();
+  $('#btn-notice-ok').addEventListener('click', closeNotice);
   window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && chat.open && !app.modalOpen) closeChat();
+    if (e.key === 'Escape' && notices.queue.length) closeNotice();
+    else if (e.key === 'Escape' && chat.open && !app.modalOpen) closeChat();
     else if (e.key === 'Escape' && app.modalOpen && $('#modal').onclick) closeModal();
     else if (e.key === 'Escape' && app.mode && S().phase === 'main') {
       app.mode = null;

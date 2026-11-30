@@ -572,12 +572,16 @@ export class Game {
     } else if (card === 'monopoly') {
       const r = action.resource;
       let taken = 0;
+      const lost = {}; // 누가 몇 장을 잃었는지 (독점은 모두가 보는 앞에서 하므로 공개 정보)
       s.players.forEach((other, i) => {
         if (i === p) return;
-        taken += other.resources[r];
+        const n = other.resources[r];
+        if (n) lost[i] = n;
+        taken += n;
         other.resources[r] = 0;
       });
       pl.resources[r] += taken;
+      s.lastMonopoly = { player: p, resource: r, lost, total: taken, id: this.nextEventId() };
       this.log(`${pl.name}: ${RESOURCE_NAMES[r]} ${taken}장 독점`, p);
     }
   }
