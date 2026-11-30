@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Room, RoomError, newRoomCode, CODE_RE } from '../js/room.js';
+import { Room, RoomError, newRoomCode, CODE_RE, CHAT_KEEP, CHAT_MAX_LEN } from '../js/room.js';
 import { chooseAction } from '../js/ai.js';
 
 function setupRoom() {
@@ -148,4 +148,40 @@ test('방장 브라우저가 저장한 방을 그대로 다시 열 수 있다 (�
   // 복구한 방에서도 이어서 끝까지 플레이할 수 있다
   playUntil(restored, tokens, () => restored.game.state.phase === 'gameOver', 30000);
   assert.equal(restored.game.state.phase, 'gameOver');
+});
+
+test('채팅: 참가자 모두에게 이름과 함께 전달되고, 다듬어지고, 최근 것만 남는다', () => {
+  const room = new Room('CHAT', { autoAI: false });
+  const a = room.join('철수');
+  const b = room.join('영희');
+  const got = [];
+  room.subscribe(b.token, (v) => got.push(v));
+  room.say(a.token, '  안녕\n하세요  ');
+  const last = got.at(-1);
+  assert.deepEqual(last.chat.map((m) => [m.seat, m.name, m.text]), [[0, '철수', '안녕 하세요']]);
+  assert.equal(last.chat[0].id, 1);
+  // 빈 메시지, 참가자가 아닌 사람, 너무 긴 메시지
+  assert.throws(() => room.say(b.token, '   '), RoomError);
+  assert.throws(() => room.say('nope', 'hi'), (e) => e.status === 403);
+  room.seats[1].lastChat = 0;
+  room.say(b.token, 'x'.repeat(500));
+  assert.equal(room.chat.at(-1).text.length, CHAT_MAX_LEN);
+  // 너무 빨리 연달아 보내면 거절
+  assert.throws(() => room.say(b.token, '또'), (e) => e.status === 429);
+  // 최근 CHAT_KEEP개만 남는다
+  for (let i = 0; i < CHAT_KEEP + 5; i++) {
+    room.seats[0].lastChat = 0;
+    room.say(a.token, `m${i}`);
+  }
+  assert.equal(room.chat.length, CHAT_KEEP);
+  assert.equal(room.chat.at(-1).text, `m${CHAT_KEEP + 4}`);
+  // 게임 중에도 보이고, 방장이 다시 열어도 남아 있다
+  room.lobby(a.token, 'addAI');
+  room.lobby(a.token, 'start');
+  assert.equal(room.view(1).chat.length, CHAT_KEEP);
+  const again = Room.fromJSON(JSON.parse(JSON.stringify(room.toJSON())), { autoAI: false });
+  assert.equal(again.chat.length, CHAT_KEEP);
+  again.seats[0].lastChat = 0;
+  again.say(a.token, '다시');
+  assert.equal(again.chat.at(-1).id, room.chatSeq + 1);
 });

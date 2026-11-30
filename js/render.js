@@ -4,7 +4,7 @@ import { PLAYER_COLORS } from './constants.js';
 import { drawBoardBase, drawSettlement, drawCity, drawRoad, drawRobber, INK } from './art.js';
 
 export const LOGICAL_W = 304;
-export const LOGICAL_H = 292;
+export const LOGICAL_H = 272; // 바다 틀(위아래 평평한 변 ±128)과 항구(±132)가 들어가는 높이
 const OX = LOGICAL_W / 2;
 const OY = LOGICAL_H / 2;
 const TOKEN_R = 10;

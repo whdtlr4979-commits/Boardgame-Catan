@@ -191,6 +191,10 @@ class Host {
         room.act(msg.token, msg.action);
         reply({ t: 'res', id: msg.id, data: room.view(room.seatOf(msg.token)) });
         return;
+      case 'chat':
+        room.say(msg.token, msg.text);
+        reply({ t: 'res', id: msg.id, data: room.view(room.seatOf(msg.token)) });
+        return;
       case 'lobby': {
         room.lobby(msg.token, String(msg.op || ''), msg.data || {});
         const seat = room.seats.findIndex((s) => s.token === msg.token);
@@ -582,6 +586,9 @@ export class OnlineSession {
         if (kind === 'act') {
           this.room.act(this.token, body.action);
           data = this.room.view(this.room.seatOf(this.token));
+        } else if (kind === 'chat') {
+          this.room.say(this.token, body.text);
+          data = this.room.view(this.room.seatOf(this.token));
         } else {
           this.room.lobby(this.token, body.op, body.data);
           const seat = this.room.seats.findIndex((s) => s.token === this.token);
@@ -605,6 +612,10 @@ export class OnlineSession {
 
   lobby(op, data = {}) {
     return this.request('lobby', { op, data });
+  }
+
+  say(text) {
+    return this.request('chat', { text });
   }
 
   close() {

@@ -264,7 +264,7 @@ h1, h2, h3, .btn, .tabs button, .seg button { font-family: var(--font); font-wei
   touch-action: manipulation;
   margin: 4px;
 }
-#prompt { margin-top: 10px; min-height: 26px; color: var(--ink); font-weight: 600; font-size: 16px; text-align: center; padding: 0 8px; }
+#prompt { flex-shrink: 0; margin-top: 10px; min-height: 26px; color: var(--ink); font-weight: 600; font-size: 16px; text-align: center; padding: 0 8px; }
 #prompt .cancel { margin-left: 8px; vertical-align: middle; }
 
 #side { grid-area: side; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
@@ -375,6 +375,32 @@ h1, h2, h3, .btn, .tabs button, .seg button { font-family: var(--font); font-wei
   pointer-events: none;
 }
 
+/* 온라인 채팅: 화면 오른쪽(세로 휴대폰은 아래)에 떠 있는 창, 게임 대화상자보다 아래 */
+.chat-btn { position: relative; }
+.chat-count { position: absolute; top: -6px; right: -6px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--accent); color: #fff; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; }
+#chat-panel { position: fixed; z-index: 45; right: max(12px, env(safe-area-inset-right)); bottom: max(12px, env(safe-area-inset-bottom)); width: min(360px, calc(100vw - 24px)); height: min(460px, calc(100dvh - 24px)); display: flex; flex-direction: column; padding: 10px 12px 12px; box-shadow: 0 12px 32px rgba(34, 48, 58, 0.25); }
+#chat-panel.hidden { display: none; }
+.chat-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+.chat-head h2 { margin: 0; font-size: 16px; }
+.chat-log { flex: 1; min-height: 0; overflow-y: auto; list-style: none; margin: 0; padding: 4px 0; display: flex; flex-direction: column; gap: 6px; }
+.chat-log li { display: flex; flex-direction: column; align-items: flex-start; max-width: 85%; }
+.chat-log li.mine { align-self: flex-end; align-items: flex-end; }
+.chat-log .who { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 700; color: var(--muted); margin-bottom: 2px; }
+.chat-log .who i { width: 9px; height: 9px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.18); }
+.chat-log .msg { padding: 6px 10px; border-radius: 12px; background: var(--paper-2); border: 1px solid var(--paper-edge); line-height: 1.4; word-break: break-word; }
+.chat-log li.mine .msg { background: var(--ink); border-color: var(--ink); color: #fff; }
+.chat-log .empty { align-self: center; max-width: none; color: var(--muted); font-size: 13px; margin: auto 0; }
+.chat-quick { display: flex; gap: 5px; overflow-x: auto; padding: 6px 0; scrollbar-width: none; }
+.chat-quick button { flex: none; font: inherit; font-size: 12.5px; padding: 4px 10px; border: 1px solid var(--paper-edge); border-radius: 999px; background: var(--paper); color: var(--ink); cursor: pointer; }
+.chat-form { display: flex; gap: 6px; }
+.chat-form input { flex: 1; min-width: 0; font: inherit; font-size: 16px; padding: 8px 10px; border: 1px solid var(--paper-edge); border-radius: 8px; color: var(--ink); }
+.chat-form input:focus { outline: 2px solid var(--ink); border-color: transparent; }
+.chat-form .btn { min-height: 0; padding: 8px 12px; }
+/* 창이 닫혀 있을 때 온 메시지: 잠깐 떠오른다 */
+#chat-pop { position: fixed; z-index: 44; left: 50%; top: max(10px, env(safe-area-inset-top)); transform: translateX(-50%); max-width: min(420px, calc(100vw - 24px)); padding: 7px 14px; border-radius: 999px; background: var(--paper); border: 1px solid var(--ink); color: var(--ink); font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; animation: chat-pop 3.2s ease-out forwards; }
+#chat-pop b { margin-right: 6px; }
+@keyframes chat-pop { 0% { opacity: 0; transform: translate(-50%, -6px); } 8%, 85% { opacity: 1; transform: translate(-50%, 0); } 100% { opacity: 0; } }
+
 /* 데스크톱: 보드는 왼쪽에 크게, 오른쪽 열에 차례 배너 → 플레이어 순위표 → 손패·행동 */
 @media (min-width: 960px) and (min-height: 521px) {
   #game-screen {
@@ -429,23 +455,11 @@ h1, h2, h3, .btn, .tabs button, .seg button { font-family: var(--font); font-wei
   #supply-panel .supply-row.road .piece { width: 8px; height: 26px; }
 }
 
-/* 가로 휴대폰: 왼쪽에 보드, 오른쪽에 차례·플레이어·행동·손패를 촘촘히 — 스크롤 없이 한 화면에 */
-@media (orientation: landscape) and (max-height: 520px) {
-  #game-screen {
-    /* 보드는 화면 높이에 맞춰 크게, 나머지 폭은 오른쪽 열 */
-    --side: clamp(290px, calc(100vw - 104dvh + 8px), 560px);
-    grid-template-columns: minmax(0, 1fr) var(--side);
-    grid-template-rows: auto auto minmax(0, 1fr);
-    grid-template-areas: 'board top' 'board players' 'board side';
-    height: 100vh;
-    height: 100dvh;
-    max-width: none;
-    gap: 5px 10px;
-    padding: 5px max(8px, env(safe-area-inset-right)) 5px max(8px, env(safe-area-inset-left));
-    overflow: hidden;
-  }
-  /* 차례 표시 한 줄 */
-  #topbar { flex-wrap: nowrap; gap: 6px; padding: 0; }
+/* 휴대폰 (가로·세로 공통): 차례·플레이어·행동·손패를 촘촘히 — 스크롤 없이 한 화면에 */
+@media (orientation: landscape) and (max-height: 520px), (orientation: portrait) and (max-width: 600px) {
+  #game-screen { height: 100vh; height: 100dvh; max-width: none; overflow: hidden; }
+  /* 차례 표시 한 줄 (방금 일어난 일은 그 아래 한 줄) */
+  #topbar { gap: 4px 6px; padding: 0; }
   #topbar .btn.small { min-height: 28px; font-size: 12px; padding: 3px 9px; }
   #turn-info { gap: 5px; }
   #turn-info .avatar { width: 14px; height: 14px; }
@@ -455,18 +469,7 @@ h1, h2, h3, .btn, .tabs button, .seg button { font-family: var(--font); font-wei
   #dice { min-height: 26px; gap: 4px; }
   #dice .die { width: 26px; height: 26px; padding: 4px; border-radius: 7px; }
   #dice .die i { width: 4.5px; height: 4.5px; }
-  /* 방금 일어난 일은 보드 위쪽에 띄운다 */
-  #ticker {
-    position: fixed;
-    top: 6px;
-    left: max(10px, env(safe-area-inset-left));
-    width: calc(100vw - var(--side) - 34px);
-    min-height: 22px;
-    padding: 3px 10px;
-    font-size: 12px;
-    z-index: 5;
-    pointer-events: none;
-  }
+  #ticker { min-height: 22px; padding: 2px 10px; font-size: 12px; }
   /* 플레이어: 2×2, 이름·점수 한 줄 + 상태 숫자 한 줄 */
   #players { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
   .pcard { padding: 3px 7px 4px; font-size: 12px; }
@@ -525,6 +528,38 @@ h1, h2, h3, .btn, .tabs button, .seg button { font-family: var(--font); font-wei
   #board-wrap { padding: 0; }
   #prompt { margin-top: 0; min-height: 0; font-size: 13px; line-height: 1.25; }
 }
+/* 가로 휴대폰: 보드가 화면 높이를 다 쓰고, 나머지 폭이 오른쪽 열 (안내 문구도 오른쪽 열로 옮긴다: main.js layout) */
+@media (orientation: landscape) and (max-height: 520px) {
+  #game-screen {
+    /* 보드 폭 = (화면 높이 - 위아래 여백) × 304/272 */
+    --side: clamp(280px, calc(100vw - 112dvh - 14px), 560px);
+    grid-template-columns: minmax(0, 1fr) var(--side);
+    grid-template-rows: auto auto minmax(0, 1fr);
+    grid-template-areas: 'board top' 'board players' 'board side';
+    gap: 5px 10px;
+    padding: 5px max(8px, env(safe-area-inset-right)) 5px max(8px, env(safe-area-inset-left));
+  }
+  #side #prompt { order: -2; text-align: left; padding: 0 2px; }
+  #chat-panel { top: 6px; bottom: 6px; height: auto; width: min(360px, calc(100vw - 24px)); padding: 8px 10px 10px; }
+}
+/* 세로 휴대폰: 위에서부터 차례 → 플레이어 → 보드(남는 높이를 다 씀) → 행동·손패 */
+@media (orientation: portrait) and (max-width: 600px) {
+  #game-screen {
+    grid-template-columns: 100%;
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    grid-template-areas: 'top' 'players' 'board' 'side';
+    gap: 5px;
+    padding: max(6px, env(safe-area-inset-top)) 8px max(6px, env(safe-area-inset-bottom));
+  }
+  #side { overflow: visible; }
+  /* 보드를 키우려고 겹치는 정보는 뺀다: 손패 장수는 플레이어 카드에, 발전 카드가 없으면 그 줄을 통째로 */
+  #hand h3, .dev-row:has(> .hand-note:only-child) { display: none; }
+  .hand-row + .dev-row:not(:has(> .hand-note:only-child)) { margin-top: 5px; }
+  /* 안내 문구는 늘 한 줄 높이 (글이 바뀌어도 보드 크기가 흔들리지 않게) */
+  #prompt { margin-top: 2px; height: 24px; display: flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; overflow: hidden; }
+  #prompt .cancel { margin-left: 0; min-height: 24px; padding: 1px 9px; font-size: 12px; }
+  #chat-panel { left: 8px; right: 8px; bottom: max(8px, env(safe-area-inset-bottom)); width: auto; height: min(55dvh, 420px); }
+}
 /* 좁은 가로 화면: 버튼 글자를 조금 줄인다 */
 @media (orientation: landscape) and (max-height: 520px) and (max-width: 720px) {
   #actions .btn { font-size: 11.5px; padding-left: 2px; padding-right: 2px; }
@@ -537,29 +572,6 @@ h1, h2, h3, .btn, .tabs button, .seg button { font-family: var(--font); font-wei
   #actions .btn .cost img { width: 10px; height: 10px; }
   .rcard img { width: 18px; height: 18px; }
   .rcard .n { font-size: 14px; }
-}
-
-/* 좁은 세로 화면: 플레이어 4명이 한 줄에 들어가도록 줄인다 */
-@media (max-width: 600px) {
-  .pcard { padding: 6px 6px 5px; }
-  .pcard .ptop { font-size: 12.5px; gap: 4px; }
-  .pcard .ptop .avatar, .pcard .tag:not(.me):not(.off) { display: none; }
-  .pcard .vp { font-size: 16px; }
-  .pcard .vp small { display: none; }
-  .pcard .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 3px; }
-  .stat { padding: 3px 1px 2px; border-radius: 7px; }
-  .stat .sv { gap: 1px; }
-  .stat img { width: 14px; height: 14px; }
-  .stat b { font-size: 15px; }
-  .stat small { font-size: 9.5px; margin-top: 1px; }
-  .stat .plus { font-size: 9px; padding: 1px 3px; top: -7px; right: -3px; }
-  .pstatus { font-size: 10.5px; }
-  .gains { left: 3px; right: 3px; bottom: -12px; justify-content: flex-end; flex-wrap: wrap; }
-  .gain { font-size: 10.5px; padding: 0 4px 0 5px; }
-  .gain img { width: 13px; height: 13px; }
-  .turn-name { font-size: 17px; }
-  .turn-no { display: none; }
-  .btn { font-size: 14px; }
 }
 
 /* 카카오톡 앱 안: 외부 브라우저로 열라는 안내 (가장 위) */
@@ -579,32 +591,10 @@ h1, h2, h3, .btn, .tabs button, .seg button { font-family: var(--font); font-wei
   background: var(--bg);
 }
 .in-kakao #kakao-overlay .btn { text-decoration: none; }
-.rotate-note.small { font-size: 13px; line-height: 1.6; opacity: 0.75; }
+.notice-note.small { font-size: 13px; line-height: 1.6; opacity: 0.75; }
 
-/* 휴대폰 세로 화면: 게임 대신 가로로 돌리라는 안내 */
-#rotate-overlay { display: none; }
-@media (orientation: portrait) and (pointer: coarse) and (max-width: 600px) {
-  body.in-game #rotate-overlay {
-    position: fixed;
-    inset: 0;
-    z-index: 95;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 10px;
-    padding: 24px;
-    text-align: center;
-    color: var(--ink);
-    background: var(--bg);
-  }
-  body.in-game { overflow: hidden; }
-}
-.rotate-phone { width: 64px; height: 108px; border: 5px solid var(--ink); border-radius: 14px; position: relative; margin-bottom: 14px; animation: rotate-hint 2.4s ease-in-out infinite; }
-.rotate-phone i { position: absolute; left: 50%; bottom: 6px; width: 14px; height: 4px; margin-left: -7px; border-radius: 2px; background: var(--ink); }
-@keyframes rotate-hint { 0%, 20% { transform: rotate(0); } 50%, 75% { transform: rotate(-90deg); } 100% { transform: rotate(0); } }
-.rotate-title { margin: 0; font-weight: 700; font-size: 22px; }
-.rotate-note { margin: 0 0 8px; opacity: 0.85; word-break: keep-all; }
+.notice-title { margin: 0; font-weight: 700; font-size: 22px; }
+.notice-note { margin: 0 0 8px; opacity: 0.85; word-break: keep-all; }
 
 @media (prefers-reduced-motion: reduce) {
   /* 주사위 연출(.dice-stage)은 설정과 상관없이 항상 움직인다 */
