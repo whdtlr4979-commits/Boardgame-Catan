@@ -43,6 +43,8 @@ export function startRoll({ speed = 1, target = '#dice', over = '#board' } = {})
   const total = h('div', { class: 'dice-total' }, h('b'), h('small'));
   const stage = h('div', { class: 'dice-stage', 'aria-hidden': 'true' }, field, total);
   stage.style.setProperty('--ds', `${size}px`);
+  stage.style.setProperty('--cx', `${cx}px`);
+  stage.style.setProperty('--cy', `${cy - size * 0.5}px`);
 
   const rnd = (a, b) => a + Math.random() * (b - a);
   // 화면 아래(보는 사람 쪽)에서 던져 보드 가운데로 굴러온다

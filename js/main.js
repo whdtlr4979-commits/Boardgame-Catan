@@ -211,6 +211,7 @@ function enterGame() {
   app.mode = null;
   app.selected = null;
   app.prevHand = null;
+  app.handKey = null;
   showScreen('game-screen');
   $('#players').style.setProperty('--np', S().players.length);
   if (humans().length === 1) app.viewer = humans()[0];
@@ -540,9 +541,14 @@ function renderPlayers() {
 
 function renderHand() {
   const el = $('#hand');
-  el.replaceChildren();
   const s = S();
   const v = app.viewer;
+  // 손패가 그대로면 다시 그리지 않는다 (카드 그림을 새로 만들면 잠깐 깜빡일 수 있다)
+  const pl0 = v === null || v === undefined ? null : s.players[v];
+  const key = JSON.stringify(pl0 ? [v, pl0.name, pl0.color, pl0.resources, pl0.devCards, s.turn, pl0.settlementsLeft, pl0.citiesLeft, pl0.roadsLeft, humans().length] : [v, humans().length]);
+  if (key === app.handKey && !app.prevHand && el.childElementCount) return;
+  app.handKey = key;
+  el.replaceChildren();
   const supplyPanel = $('#supply-panel');
   supplyPanel.replaceChildren();
   if (v === null || v === undefined) {
