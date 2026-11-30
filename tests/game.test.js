@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { TOPO, generateBoard } from '../js/board.js';
+import { TOPO, generateBoard, CORNER_HEXES, spiralOrder } from '../js/board.js';
 import { Game, RuleError } from '../js/game.js';
 import { chooseAction } from '../js/ai.js';
-import { PIPS } from '../js/constants.js';
+import { PIPS, LETTERED_TOKENS } from '../js/constants.js';
 
 function seeded(seed) {
   let s = seed >>> 0;
@@ -43,6 +43,23 @@ test('보드 생성: 지형/숫자/항구 개수와 6·8 비인접', () => {
       }
     }
     assert.ok(b.hexes.every((h) => h.number === null || PIPS[h.number]));
+  }
+});
+
+test('숫자 토큰: 바깥 모서리에서 A부터 시계 반대 방향 나선, 사막은 건너뜀', () => {
+  assert.equal(CORNER_HEXES.length, 6);
+  for (const c of CORNER_HEXES) {
+    const order = spiralOrder(c);
+    assert.equal(new Set(order).size, 19);
+    for (let i = 1; i < order.length; i++) assert.ok(TOPO.hexes[order[i]].neighbors.includes(order[i - 1]));
+  }
+  for (let i = 0; i < 30; i++) {
+    const b = generateBoard(seeded(100 + i));
+    const matches = CORNER_HEXES.filter((c) => {
+      const seq = spiralOrder(c).filter((id) => b.hexes[id].terrain !== 'desert').map((id) => b.hexes[id].number);
+      return seq.join() === LETTERED_TOKENS.join();
+    });
+    assert.ok(matches.length >= 1);
   }
 });
 

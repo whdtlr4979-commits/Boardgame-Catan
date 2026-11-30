@@ -40,6 +40,10 @@ export const TERRAIN_COUNTS = {
 
 export const NUMBER_TOKENS = [2, 3, 3, 4, 4, 5, 5, 6, 6, 8, 8, 9, 9, 10, 10, 11, 11, 12];
 
+// 숫자 토큰 뒷면의 알파벳 순서 (A~R). 실제 보드게임처럼 이 순서대로 나선을 따라 놓는다.
+export const TOKEN_LETTERS = 'ABCDEFGHIJKLMNOPQR';
+export const LETTERED_TOKENS = [5, 2, 6, 3, 8, 10, 9, 12, 11, 4, 8, 10, 9, 4, 5, 6, 3, 11];
+
 // 주사위 합이 나올 경우의 수 (확률 점 개수)
 export const PIPS = { 2: 1, 3: 2, 4: 3, 5: 4, 6: 5, 8: 5, 9: 4, 10: 3, 11: 2, 12: 1 };
 

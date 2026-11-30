@@ -1,5 +1,5 @@
 // 보드 위상(헥스·꼭짓점·변)과 무작위 보드 생성
-import { TERRAIN_COUNTS, NUMBER_TOKENS, PORT_TYPES } from './constants.js';
+import { TERRAIN_COUNTS, LETTERED_TOKENS, PORT_TYPES } from './constants.js';
 
 // 논리 좌표 단위 헥스 격자 간격 (뾰족한 꼭대기 헥스)
 export const HEX_DX = 48;
@@ -113,23 +113,33 @@ export function shuffle(arr, rng = Math.random) {
   return a;
 }
 
-function redNumbersAdjacent(numbers) {
-  const isRed = (n) => n === 6 || n === 8;
-  return TOPO.hexes.some((h) => isRed(numbers[h.id]) && h.neighbors.some((n) => isRed(numbers[n])));
+// 화면에서 본 각도 (오른쪽 0, 시계 반대 방향으로 커진다)
+const screenAngle = (h) => Math.atan2(-h.y, h.x);
+const ringOf = (h) => Math.max(Math.abs(h.q), Math.abs(h.r), Math.abs(h.q + h.r));
+
+// 바깥 둘레 모서리 6곳(가운데에서 곧게 뻗은 방향)의 헥스
+export const CORNER_HEXES = TOPO.hexes.filter((h) => ringOf(h) === 2 && (h.q === 0 || h.r === 0 || h.q + h.r === 0)).map((h) => h.id);
+
+// 모서리 하나에서 시작해 시계 반대 방향 나선으로 가운데까지 도는 헥스 순서
+export function spiralOrder(cornerId) {
+  const start = screenAngle(TOPO.hexes[cornerId]);
+  const ccw = (h) => (((screenAngle(h) - start) % (2 * Math.PI)) + 2 * Math.PI + 1e-9) % (2 * Math.PI);
+  const ring = (k) => TOPO.hexes.filter((h) => ringOf(h) === k).sort((a, b) => ccw(a) - ccw(b));
+  return [...ring(2), ...ring(1), ...ring(0)].map((h) => h.id);
 }
 
 export function generateBoard(rng = Math.random) {
   const terrainBag = [];
   for (const [t, n] of Object.entries(TERRAIN_COUNTS)) for (let i = 0; i < n; i++) terrainBag.push(t);
 
-  let terrains;
-  let numbers;
-  // 6과 8이 서로 붙지 않도록 다시 섞기
-  for (let attempt = 0; attempt < 500; attempt++) {
-    terrains = shuffle(terrainBag, rng);
-    const tokens = shuffle(NUMBER_TOKENS, rng);
-    numbers = terrains.map((t) => (t === 'desert' ? null : tokens.pop()));
-    if (!redNumbersAdjacent(numbers)) break;
+  // 실제 보드게임처럼: 지형은 무작위로 깔고, 숫자 토큰은 바깥 모서리 한 곳에서
+  // A부터 알파벳 순서대로 시계 반대 방향 나선을 따라 놓는다 (사막은 건너뜀)
+  const terrains = shuffle(terrainBag, rng);
+  const numbers = terrains.map(() => null);
+  const corner = CORNER_HEXES[Math.floor(rng() * CORNER_HEXES.length)];
+  let next = 0;
+  for (const id of spiralOrder(corner)) {
+    if (terrains[id] !== 'desert') numbers[id] = LETTERED_TOKENS[next++];
   }
 
   const portTypes = shuffle(PORT_TYPES, rng);
