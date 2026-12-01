@@ -118,6 +118,9 @@ function aiDelay(base) {
   return base * f;
 }
 
+// 창이 열린 직후 이 시간 안에 시작된 누름은 무시한다 (더블클릭의 두 번째 클릭, 휴대폰 탭이 넘어온 클릭)
+const MODAL_GUARD_MS = 400;
+
 // ---------- 처음 화면 단계 ----------
 // home(메뉴) → local(이 기기에서 새 게임) / online(온라인 대전): 어떤 화면도 스크롤 없이 한 화면에
 const START_VIEW_TITLES = { local: '이 기기에서 새 게임', online: '온라인 대전' };
@@ -129,22 +132,26 @@ function setStartView(view) {
 }
 
 // ---------- 모달 ----------
-function openModal(build, { dismissable = false, name = 'misc', wide = false } = {}) {
+function openModal(build, { dismissable = false, name = 'misc', wide = false, autofocus = true } = {}) {
   const modal = $('#modal');
   const box = modal.querySelector('.modal-box');
   box.replaceChildren();
   box.classList.toggle('wide', wide);
   box.classList.remove('paged');
-  // 보드를 탭해서 창이 열리면 그 탭이 창 안의 버튼을 대신 누를 수 있다 (휴대폰 브라우저는 손을 뗀 뒤 그 자리로 클릭을 보낸다).
-  // 그래서 창이 새로 열린 뒤에는 창 안에서 시작된 누름만 받는다 (init의 #modal 클릭 막기)
-  if (modal.classList.contains('hidden')) app.modalArmed = false;
+  // 보드를 탭·더블클릭해서 창이 열리면 그 누름이 창 안의 버튼을 대신 누를 수 있다
+  // (휴대폰 브라우저는 손을 뗀 뒤 그 자리로 클릭을 보내고, PC에선 더블클릭의 두 번째 클릭이 창에 닿는다).
+  // 그래서 창이 새로 열리고 잠시 뒤 창 안에서 시작된 누름만 받는다 (init의 #modal 클릭 막기)
+  if (modal.classList.contains('hidden')) {
+    app.modalArmed = false;
+    app.modalOpenedAt = performance.now();
+  }
   build(box);
   modal.classList.remove('hidden');
   app.modalOpen = true;
   app.dialog = name;
   modal.onclick = dismissable ? (e) => e.target === modal && closeModal() : null;
   const first = box.querySelector('button:not(:disabled)');
-  if (first && window.matchMedia('(pointer: fine)').matches) first.focus();
+  if (autofocus && first && window.matchMedia('(pointer: fine)').matches) first.focus();
 }
 
 function closeModal() {
@@ -957,7 +964,8 @@ function showVictimDialog(hex, targets, victims) {
       closeModal();
       refresh();
     } }, '다른 곳 고르기')));
-  });
+    // 첫 사람에게 포커스가 가 있으면 Enter·스페이스 한 번에 골라져 버리므로 자동 포커스는 하지 않는다
+  }, { autofocus: false });
 }
 
 function showDevDialog() {
@@ -1962,7 +1970,7 @@ function init() {
   $('#btn-notice-ok').addEventListener('click', closeNotice);
   // 창이 열린 뒤 창 안에서 누르기 시작한 클릭만 통과시킨다 (키보드로 누른 클릭은 detail이 0이라 그대로 통과)
   const modalEl = $('#modal');
-  modalEl.addEventListener('pointerdown', () => { app.modalArmed = true; }, true);
+  modalEl.addEventListener('pointerdown', () => { app.modalArmed = performance.now() - (app.modalOpenedAt || 0) > MODAL_GUARD_MS; }, true);
   modalEl.addEventListener('click', (e) => {
     if (app.modalArmed || e.detail === 0) return;
     e.preventDefault();
