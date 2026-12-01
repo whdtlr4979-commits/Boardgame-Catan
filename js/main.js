@@ -1207,6 +1207,54 @@ function showGameOver() {
   }, { name: 'gameOver' });
 }
 
+// 주사위 기록: 이번 게임에서 합 2~12가 몇 번 나왔는지 (막대) 와 확률상 예상 횟수 (가는 선)
+const ROLL_WAYS = [1, 2, 3, 4, 5, 6, 5, 4, 3, 2, 1]; // 합 2~12가 나오는 경우의 수 (36가지 중)
+function showRollStats(back) {
+  const s = S();
+  const counts = s.rollCounts || Array(11).fill(0);
+  const total = counts.reduce((a, b) => a + b, 0);
+  const expected = ROLL_WAYS.map((w) => (total * w) / 36);
+  const max = Math.max(1, ...counts, ...expected);
+  const pct = (n) => (total ? `${Math.round((n / total) * 100)}%` : '0%');
+  openModal((box) => {
+    const info = h('p', { class: 'roll-info', 'aria-live': 'polite' });
+    const describe = (i) => {
+      const sum = i + 2;
+      info.replaceChildren(h('b', {}, `${sum}`), ` 나온 횟수 ${counts[i]}번 (${pct(counts[i])}) · 확률상 ${((ROLL_WAYS[i] / 36) * 100).toFixed(1)}% (약 ${expected[i].toFixed(1)}번)`);
+      cols.forEach((c, k) => c.classList.toggle('on', k === i));
+    };
+    const cols = counts.map((n, i) => {
+      const sum = i + 2;
+      const col = h('button', {
+        type: 'button',
+        class: `roll-col${sum === 6 || sum === 8 ? ' hot' : ''}${sum === 7 ? ' seven' : ''}`,
+        'aria-label': `${sum}: ${n}번, 확률상 약 ${expected[i].toFixed(1)}번`,
+        onclick: () => describe(i),
+        onpointerenter: (e) => e.pointerType === 'mouse' && describe(i),
+      },
+      h('span', { class: 'roll-plot' },
+        h('i', { class: 'roll-bar', style: { height: `${(n / max) * 100}%` } }),
+        total ? h('i', { class: 'roll-exp', style: { bottom: `${(expected[i] / max) * 100}%` } }) : null),
+      h('span', { class: 'roll-sum' }, sum),
+      h('span', { class: 'roll-n' }, n));
+      return col;
+    });
+    box.append(
+      h('h2', {}, '주사위 기록'),
+      h('p', { class: 'roll-sub' }, total ? `이번 게임에서 주사위를 ${total}번 굴렸어요.` : '아직 굴린 주사위가 없어요.',
+        s.rollCountsFrom ? ` (${s.rollCountsFrom}턴부터 센 기록)` : ''),
+      h('div', { class: 'roll-chart', role: 'group', 'aria-label': '합별로 나온 횟수' }, cols),
+      h('div', { class: 'roll-legend', 'aria-hidden': 'true' },
+        h('span', {}, h('i', { class: 'lg-bar' }), '나온 횟수'),
+        h('span', {}, h('i', { class: 'lg-exp' }), '확률상 예상')),
+      info,
+      h('div', { class: 'modal-actions' }, h('button', { class: 'btn', onclick: back || closeModal }, '닫기')));
+    // 처음에는 가장 많이 나온 숫자를 설명한다
+    if (total) describe(counts.indexOf(Math.max(...counts)));
+    else info.textContent = '막대를 누르면 그 숫자가 몇 번 나왔는지 보여 줘요.';
+  }, { dismissable: true, autofocus: false });
+}
+
 function showCostTable() {
   openModal((box) => {
     const row = (icon, name, cost, note) => h('tr', {},
@@ -1298,6 +1346,7 @@ function showMenu() {
       h('div', { class: 'start-actions' },
         h('button', { class: 'btn primary', onclick: () => { closeModal(); advance(); } }, '계속하기'),
         ...takeovers,
+        h('button', { class: 'btn', onclick: () => showRollStats(showMenu) }, '주사위 기록'),
         h('button', { class: 'btn', onclick: showCostTable }, '건설 비용'),
         h('button', { class: 'btn', onclick: () => showRules(showMenu) }, '게임 규칙'),
         h('button', { class: 'btn danger', onclick: () => {
@@ -1917,6 +1966,10 @@ function init() {
   });
   $('#btn-rules').addEventListener('click', () => showRules());
   $('#btn-menu').addEventListener('click', showMenu);
+  // 위쪽 주사위를 누르면 주사위 기록
+  const diceEl = $('#dice');
+  diceEl.addEventListener('click', () => app.game && !app.modalOpen && showRollStats());
+  diceEl.addEventListener('keydown', (e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), diceEl.click()));
   $('#btn-add-ai').addEventListener('click', () => app.net?.lobby('addAI').catch((err) => toast(err.message)));
   $('#btn-start-online').addEventListener('click', () => {
     enterFullscreen();

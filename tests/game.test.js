@@ -155,6 +155,23 @@ test('도둑: 상대가 둘이면 고른 사람에게서만 빼앗고, 카드 �
   assert.equal(s.lastSteal.victim, 2);
 });
 
+test('주사위 기록: 굴릴 때마다 합별 횟수를 센다', () => {
+  const game = setupGame(6);
+  const s = game.state;
+  assert.deepEqual(s.rollCounts, Array(11).fill(0));
+  while (s.phase === 'setup') game.act(s.current, chooseAction(game, s.current));
+  game.act(s.current, { type: 'rollDice', dice: [3, 5] });
+  assert.equal(s.rollCounts[8 - 2], 1);
+  assert.equal(s.rollCounts.reduce((a, b) => a + b, 0), 1);
+  // 기록이 없던 예전 저장 게임은 지금부터 센다
+  const old = setupGame(7);
+  while (old.state.phase === 'setup') old.act(old.state.current, chooseAction(old, old.state.current));
+  delete old.state.rollCounts;
+  old.act(old.state.current, { type: 'rollDice', dice: [6, 6] });
+  assert.equal(old.state.rollCounts[10], 1);
+  assert.equal(old.state.rollCountsFrom, old.state.turn);
+});
+
 test('최장 교역로: 5개 이상, 상대 개척지로 끊김', () => {
   const game = setupGame(5);
   const s = game.state;

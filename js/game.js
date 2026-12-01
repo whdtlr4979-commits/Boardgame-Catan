@@ -65,6 +65,8 @@ export function createGameState({ players, rng = Math.random, firstPlayer } = {}
     winner: null,
     log: [],
     lastProduction: null,
+    // 주사위 합 2~12가 나온 횟수 (rollCounts[합 - 2])
+    rollCounts: Array(11).fill(0),
   };
 }
 
@@ -381,6 +383,12 @@ export class Game {
     s.dice = d;
     s.rollId = this.nextEventId();
     const sum = d[0] + d[1];
+    if (!s.rollCounts) {
+      // 이 기록이 생기기 전에 시작한 게임: 지금부터 센다
+      s.rollCounts = Array(11).fill(0);
+      s.rollCountsFrom = s.turn;
+    }
+    s.rollCounts[sum - 2]++;
     this.log(`${s.players[p].name}: 주사위 ${d[0]} + ${d[1]} = ${sum}`, p);
     if (sum === 7) {
       s.lastProduction = null;
