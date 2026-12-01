@@ -627,6 +627,143 @@ h1, h2, h3, .btn, .tabs button, .seg button { font-family: var(--font); font-wei
   .rcard .n { font-size: 14px; }
 }
 
+/* ===================================================================
+   새 화면 (미리보기): 실제 모바일 게임처럼 어떤 화면도 스크롤 없이 한 화면에
+   html.ui-game 일 때만 적용된다 (메뉴·처음 화면의 '화면' 선택, 또는 ?ui=new)
+   =================================================================== */
+html:not(.ui-game) .v2-only { display: none !important; }
+.btn .left { display: none; }
+.ui-switch { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--paper-edge); }
+.ui-switch .seg button { font-size: 13.5px; padding: 6px 10px; }
+
+/* 처음 화면: 메뉴(home) → 이 기기에서 새 게임(local) / 온라인 대전(online) 단계로 나눈다 */
+.ui-game #start-screen[data-view='home'] .start-box [data-views]:not([data-views~='home']),
+.ui-game #start-screen[data-view='local'] .start-box [data-views]:not([data-views~='local']),
+.ui-game #start-screen[data-view='online'] .start-box [data-views]:not([data-views~='online']) { display: none !important; }
+.ui-game #start-screen .start-box { display: flex; flex-direction: column; gap: 10px; }
+.ui-game #start-screen .start-actions { display: contents; }
+.ui-game #start-screen .hero .subtitle { margin-bottom: 6px; }
+.ui-game #start-screen .rules-btn { margin-top: 0; }
+.ui-game #start-screen .ui-switch { margin-top: 4px; }
+.ui-game #start-screen .online-box { margin-top: 0; padding-top: 0; border-top: none; }
+.ui-game #start-screen .online-box h2 { display: none; }
+.ui-game #start-screen .setting-row, .ui-game #start-screen .seat { margin: 0 2px; }
+.ui-game #seat-list { display: flex; flex-direction: column; gap: 8px; }
+.view-head { display: flex; align-items: center; gap: 10px; margin-bottom: 2px; }
+.view-head h2 { flex: 1; margin: 0; font-size: 18px; text-align: left; }
+
+/* 채팅: 자주 쓰는 말은 옆으로 밀지 않고 줄바꿈 */
+.ui-game .chat-quick { flex-wrap: wrap; overflow: hidden; }
+
+/* 규칙: 스크롤 대신 화면 크기에 맞춰 쪽으로 나눈다 */
+.modal-box.paged { display: flex; flex-direction: column; width: min(560px, 100%); height: min(680px, calc(100dvh - 40px)); overflow: hidden; }
+.modal-box.paged .rules-body { flex: 1; min-height: 0; overflow: hidden; touch-action: none; }
+.modal-box.paged .rules { height: 100%; max-width: none; column-fill: auto; }
+.modal-box.paged .rules h3 { break-after: avoid; }
+.modal-box.paged .rules h3:first-child { margin-top: 0; }
+.modal-box.paged .rules li, .modal-box.paged .rules p { break-inside: avoid; }
+.modal-actions.pager { align-items: center; justify-content: space-between; flex-wrap: nowrap; }
+.pager .page-no { flex: 1; text-align: center; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+/* 휴대폰·세로 태블릿 */
+@media (orientation: landscape) and (max-height: 520px), (orientation: portrait) and (max-width: 959px) {
+  /* 앱처럼: 화면 전체가 움직이거나 늘어나지 않고, 길게 눌러도 글자가 선택되지 않는다 */
+  html.ui-game, .ui-game body { height: 100%; overflow: hidden; overscroll-behavior: none; }
+  .ui-game body { position: fixed; inset: 0; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
+  .ui-game input, .ui-game select { -webkit-user-select: text; user-select: text; }
+  .ui-game #app { height: 100%; }
+  .ui-game #start-screen, .ui-game #lobby-screen, .ui-game #invite-screen { height: 100%; min-height: 0; overflow: hidden; padding: max(10px, env(safe-area-inset-top)) 12px max(10px, env(safe-area-inset-bottom)); }
+  .ui-game .start-box { padding: 16px 16px 14px; }
+  .ui-game #logo { height: 96px; }
+
+  /* 대기실: 행동 버튼 2칸씩 */
+  .ui-game #lobby-screen .start-box { display: flex; flex-direction: column; gap: 8px; }
+  .ui-game #lobby-screen .subtitle { margin: 0; }
+  .ui-game .room-code { margin: 0; font-size: 40px; line-height: 1.1; }
+  .ui-game .lobby-seats { margin: 0; gap: 6px; }
+  .ui-game .lobby-seats li { min-height: 42px; padding: 6px 10px; }
+  .ui-game #lobby-screen .start-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 2px; }
+  .ui-game #lobby-screen .start-actions .btn.big { grid-column: 1 / -1; }
+
+  /* 게임: 방금 일어난 일은 보드 위에 떠오른다 (main.js layout이 보드 영역으로 옮긴다) */
+  .ui-game #board-wrap > #ticker { position: absolute; top: 2px; left: 50%; z-index: 4; flex-basis: auto; width: max-content; max-width: calc(100% - 12px); transform: translate(-50%, -4px); pointer-events: none; box-shadow: 0 2px 8px rgba(34, 48, 58, 0.12); }
+  .ui-game #board-wrap > #ticker.show { transform: translate(-50%, 0); }
+  /* 남은 말: 따로 한 줄을 쓰지 않고 건설 버튼 모서리에 개수로 */
+  .ui-game #hand .supply { display: none; }
+  .ui-game #actions .btn { position: relative; }
+  .ui-game #actions { padding: 7px 4px 0 0; }
+  .ui-game #side { gap: 4px; }
+  .ui-game #actions .btn .left { display: block; position: absolute; top: -8px; right: -4px; min-width: 17px; height: 15px; padding: 0 3px; border-radius: 999px; background: var(--paper); border: 1px solid var(--paper-edge); color: var(--muted); font-size: 10px; font-weight: 700; line-height: 13px; text-align: center; }
+  .ui-game #actions .btn.primary .left, .ui-game #actions .btn:disabled .left { display: none; }
+
+  /* 대화상자 */
+  .ui-game .modal-box.paged { height: calc(100dvh - 16px); }
+  .ui-game .modal-box .start-actions { margin-top: 12px; }
+}
+/* 세로 휴대폰 */
+@media (orientation: portrait) and (max-width: 600px) {
+  .ui-game #start-screen .start-box { width: 100%; }
+}
+/* 세로 태블릿: 휴대폰 세로처럼 위에서부터 차례 → 플레이어 → 보드(남는 높이) → 행동·손패 */
+@media (orientation: portrait) and (min-width: 601px) and (max-width: 959px) {
+  .ui-game #game-screen {
+    height: 100%;
+    overflow: hidden;
+    max-width: none;
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    padding: max(10px, env(safe-area-inset-top)) 14px max(10px, env(safe-area-inset-bottom));
+  }
+  .ui-game #board-wrap { padding: 0; min-height: 0; }
+  .ui-game #actions { order: -1; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .ui-game #side { min-height: 0; }
+}
+/* 가로 휴대폰: 오른쪽 열이 넘치지 않게 손패를 조금 더 납작하게 */
+@media (orientation: landscape) and (max-height: 520px) {
+  .ui-game #hand { padding: 4px 8px 5px; }
+  .ui-game .hand-row + .dev-row { margin-top: 3px; }
+}
+/* 가로 휴대폰: 처음 화면·대기실을 두 칸으로 */
+@media (orientation: landscape) and (max-height: 520px) {
+  .ui-game #start-screen .start-box, .ui-game #lobby-screen .start-box { width: min(700px, 100%); padding: 12px 18px; }
+  .ui-game #start-screen[data-view='home'] .start-box { display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: min-content; align-content: center; align-items: center; gap: 8px 22px; }
+  .ui-game #start-screen[data-view='home'] .hero { grid-column: 1; grid-row: 1 / span 6; }
+  .ui-game #start-screen[data-view='home'] .start-box > :not(.hero),
+  .ui-game #start-screen[data-view='home'] .start-actions > * { grid-column: 2; }
+  .ui-game #start-screen .btn.big { min-height: 46px; padding: 8px 16px; font-size: 16px; }
+  .ui-game #start-screen .ui-switch { margin-top: 0; padding-top: 8px; }
+  .ui-game #logo { height: 80px; }
+  .ui-game #start-screen .start-box h1 { font-size: 26px; }
+  .ui-game #seat-list { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px 14px; }
+  .ui-game .seat select { max-width: 92px; }
+  .ui-game #online-controls { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px 12px; align-items: end; }
+  .ui-game #online-controls .btn { min-height: 42px; }
+  .ui-game #lobby-screen .start-box {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-areas: 'title seats' 'sub seats' 'code seats' 'invite seats' 'status actions';
+    align-items: center;
+    gap: 6px 20px;
+  }
+  .ui-game #lobby-screen .lobby-title { grid-area: title; font-size: 22px; }
+  .ui-game #lobby-screen .subtitle { grid-area: sub; font-size: 13px; }
+  .ui-game #lobby-screen .room-code { grid-area: code; font-size: 34px; }
+  .ui-game #lobby-screen .invite-row { grid-area: invite; }
+  .ui-game #lobby-screen .lobby-seats { grid-area: seats; align-self: stretch; justify-content: center; }
+  .ui-game #lobby-screen #lobby-status { grid-area: status; }
+  .ui-game #lobby-screen .start-actions { grid-area: actions; }
+  .ui-game #lobby-screen .btn { min-height: 38px; }
+  .ui-game #lobby-screen .btn.big { min-height: 42px; font-size: 16px; padding: 6px 14px; }
+  .ui-game .lobby-seats li { min-height: 38px; padding: 4px 10px; }
+  /* 대화상자: 발전 카드·메뉴 버튼은 두 칸으로 */
+  .ui-game .modal-box .response-list { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .ui-game .modal-box .response small { font-size: 11px; line-height: 1.3; display: inline-block; }
+  .ui-game .modal-box .start-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .ui-game .modal-box .start-actions .btn.primary { grid-column: 1 / -1; }
+  .ui-game .modal-box .setting-row { margin: 6px 2px; }
+  .ui-game .modal-box { padding-top: 10px; padding-bottom: 10px; }
+  .ui-game .modal-box .modal-actions { margin-top: 8px; }
+}
+
 /* 카카오톡 앱 안: 외부 브라우저로 열라는 안내 (가장 위) */
 #kakao-overlay { display: none; }
 .in-kakao #kakao-overlay {

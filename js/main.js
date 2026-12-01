@@ -46,7 +46,8 @@ const app = {
   discardSent: null,
   sending: false,
   shownGameOver: false,
-  prefs: { speed: 'normal', playerCount: 4, seats: null },
+  prefs: { speed: 'normal', playerCount: 4, seats: null, ui: 'classic' },
+  startView: 'home',
 };
 
 // ---------- 저장 ----------
@@ -116,12 +117,41 @@ function aiDelay(base) {
   return base * f;
 }
 
+// ---------- 화면 방식: 지금 화면 / 새 화면(미리보기) ----------
+// 새 화면은 휴대폰에서 실제 모바일 게임처럼 어떤 화면도 스크롤 없이 한 화면에 들어가게 한다.
+const isGameUI = () => app.prefs.ui === 'game';
+
+function applyUI() {
+  document.documentElement.classList.toggle('ui-game', isGameUI());
+  document.querySelectorAll('#ui-seg button').forEach((b) => b.classList.toggle('on', b.dataset.ui === app.prefs.ui));
+  $('#btn-new').textContent = isGameUI() ? '게임 시작' : '이 기기에서 새 게임';
+  setStartView(isGameUI() ? app.startView : 'home');
+  layout();
+}
+
+function setUI(ui) {
+  if (ui !== 'game' && ui !== 'classic') return;
+  app.prefs.ui = ui;
+  savePrefs();
+  applyUI();
+}
+
+// 새 화면의 처음 화면 단계: home(메뉴) → local(이 기기에서 새 게임) / online(온라인 대전)
+const START_VIEW_TITLES = { local: '이 기기에서 새 게임', online: '온라인 대전' };
+function setStartView(view) {
+  app.startView = view;
+  $('#start-screen').dataset.view = view;
+  $('#start-view-title').textContent = START_VIEW_TITLES[view] || '';
+  if (view === 'home') drawLogo();
+}
+
 // ---------- 모달 ----------
 function openModal(build, { dismissable = false, name = 'misc', wide = false } = {}) {
   const modal = $('#modal');
   const box = modal.querySelector('.modal-box');
   box.replaceChildren();
   box.classList.toggle('wide', wide);
+  box.classList.remove('paged');
   build(box);
   modal.classList.remove('hidden');
   app.modalOpen = true;
@@ -183,6 +213,7 @@ function showStart() {
   closeModal();
   exitFullscreen();
   showScreen('start-screen');
+  setStartView('home');
   $('#btn-continue').classList.toggle('hidden', !loadSave());
   $('#btn-rejoin').classList.toggle('hidden', !loadOnlineSession());
   renderSeats();
@@ -699,9 +730,11 @@ function renderSupply(pl, c) {
         Array.from({ length: max }, (_, n) => h('img', { class: n < left ? 'piece' : 'piece used', src: iconURL(type, colors), alt: '' }))))));
 }
 
-function actionButton(label, { onclick, disabled, cls = '', cost, icon, title } = {}) {
+// left: 남은 개수 (새 화면의 휴대폰에서는 '남은 말' 칸 대신 버튼 모서리에 보여 준다)
+function actionButton(label, { onclick, disabled, cls = '', cost, icon, title, left } = {}) {
   return h('button', { type: 'button', class: `btn ${cls}`, onclick, disabled, title },
-    icon ? h('img', { class: 'px', src: icon, alt: '' }) : null, h('span', { class: 'lbl' }, label), cost ? costIcons(cost) : null);
+    icon ? h('img', { class: 'px', src: icon, alt: '' }) : null, h('span', { class: 'lbl' }, label), cost ? costIcons(cost) : null,
+    left !== undefined ? h('span', { class: 'left', title: `${left}개 남음`, 'aria-label': `${left}개 남음` }, left) : null);
 }
 
 function renderActions() {
@@ -731,10 +764,10 @@ function renderActions() {
     return;
   }
   const pl = s.players[p];
-  const modeBtn = (mode, label, cost, possible, icon) => actionButton(label, {
+  const modeBtn = (mode, label, cost, possible, left) => actionButton(label, {
     cls: app.mode === mode ? 'active' : '',
     cost,
-    icon,
+    left,
     disabled: !g.canAfford(p, cost) || !possible,
     onclick: () => {
       app.mode = app.mode === mode ? null : mode;
@@ -743,11 +776,12 @@ function renderActions() {
     },
   });
   el.append(
-    modeBtn('road', '도로', COSTS.road, g.legalRoadEdges(p).length > 0),
-    modeBtn('settlement', '개척지', COSTS.settlement, g.legalSettlementVertices(p).length > 0),
-    modeBtn('city', '도시', COSTS.city, g.legalCityVertices(p).length > 0),
+    modeBtn('road', '도로', COSTS.road, g.legalRoadEdges(p).length > 0, pl.roadsLeft),
+    modeBtn('settlement', '개척지', COSTS.settlement, g.legalSettlementVertices(p).length > 0, pl.settlementsLeft),
+    modeBtn('city', '도시', COSTS.city, g.legalCityVertices(p).length > 0, pl.citiesLeft),
     actionButton('카드 구매', {
       cost: COSTS.devCard,
+      left: s.devDeck.length,
       disabled: !g.canAfford(p, COSTS.devCard) || s.devDeck.length === 0,
       onclick: () => perform(p, { type: 'buyDevCard' }),
       title: `남은 발전 카드 ${s.devDeck.length}장`,
@@ -1192,8 +1226,55 @@ function showCostTable() {
 
 function showRules(back) {
   openModal((box) => {
-    box.append(h('h2', {}, '게임 규칙'), h('div', { html: RULES_HTML }),
-      h('div', { class: 'modal-actions' }, h('button', { class: 'btn', onclick: back || closeModal }, '닫기')));
+    const body = h('div', { class: 'rules-body', html: RULES_HTML });
+    const close = h('button', { class: 'btn', onclick: back || closeModal }, '닫기');
+    box.append(h('h2', {}, '게임 규칙'), body);
+    if (!isGameUI()) {
+      box.append(h('div', { class: 'modal-actions' }, close));
+      return;
+    }
+    // 새 화면: 스크롤 대신 화면 크기에 맞춰 쪽으로 나누고, 넘기기 버튼이나 밀기로 본다
+    box.classList.add('paged');
+    const prev = h('button', { class: 'btn', 'aria-label': '이전 쪽' }, '이전');
+    const next = h('button', { class: 'btn', 'aria-label': '다음 쪽' }, '다음');
+    const count = h('span', { class: 'page-no', 'aria-live': 'polite' });
+    box.append(h('div', { class: 'modal-actions pager' }, prev, count, next, close));
+    const GAP = 28;
+    let page = 0;
+    let pages = 1;
+    const paint = () => {
+      if (!body.isConnected) {
+        window.removeEventListener('resize', paint);
+        return;
+      }
+      const w = body.clientWidth;
+      const rules = body.firstElementChild;
+      rules.style.columnWidth = `${w}px`;
+      rules.style.columnGap = `${GAP}px`;
+      pages = Math.max(1, Math.round((rules.scrollWidth + GAP) / (w + GAP)));
+      page = Math.min(page, pages - 1);
+      body.scrollLeft = page * (w + GAP);
+      count.textContent = `${page + 1} / ${pages}`;
+      prev.disabled = page === 0;
+      next.disabled = page === pages - 1;
+    };
+    const go = (d) => {
+      page = Math.max(0, Math.min(pages - 1, page + d));
+      paint();
+    };
+    prev.onclick = () => go(-1);
+    next.onclick = () => go(1);
+    let x0 = null;
+    body.addEventListener('pointerdown', (e) => { x0 = e.clientX; });
+    body.addEventListener('pointerup', (e) => {
+      if (x0 === null) return;
+      const dx = e.clientX - x0;
+      x0 = null;
+      if (Math.abs(dx) > 40) go(dx < 0 ? 1 : -1);
+    });
+    window.addEventListener('resize', paint);
+    requestAnimationFrame(paint);
+    document.fonts?.ready.then(paint);
   }, { dismissable: true });
 }
 
@@ -1221,6 +1302,14 @@ function showMenu() {
     }
     box.append(h('h2', {}, app.net ? `메뉴 · 방 ${app.room?.code ?? ''}` : '메뉴'),
       app.net ? null : h('div', { class: 'setting-row' }, h('span', { class: 'label' }, '컴퓨터 속도'), speedSeg),
+      h('div', { class: 'setting-row' }, h('span', { class: 'label' }, '화면'), h('div', { class: 'seg' }, ...[['classic', '지금 화면'], ['game', '새 화면']].map(([k, label]) => h('button', {
+        type: 'button',
+        class: app.prefs.ui === k ? 'on' : '',
+        onclick: () => {
+          setUI(k);
+          showMenu();
+        },
+      }, label)))),
       h('div', { class: 'start-actions' },
         h('button', { class: 'btn primary', onclick: () => { closeModal(); advance(); } }, '계속하기'),
         ...takeovers,
@@ -1778,7 +1867,13 @@ function layout() {
   const desktop = window.matchMedia('(min-width: 960px) and (min-height: 521px)').matches;
   const landscapePhone = window.matchMedia('(orientation: landscape) and (max-height: 520px)').matches;
   const portraitPhone = window.matchMedia('(orientation: portrait) and (max-width: 600px)').matches;
+  // 새 화면에서는 세로 태블릿도 한 화면에 맞춘다
+  const portraitTablet = isGameUI() && window.matchMedia('(orientation: portrait) and (min-width: 601px) and (max-width: 959px)').matches;
   // 가로 휴대폰은 보드가 화면 높이를 다 쓰도록 안내 문구를 오른쪽 열 맨 위로 옮긴다
+  // 새 화면: 방금 일어난 일은 보드 위에 잠깐 떠오르게 해서 그 줄만큼 보드를 키운다
+  const ticker = $('#ticker');
+  const tickerHome = isGameUI() && (landscapePhone || portraitPhone || portraitTablet) ? wrap : $('#topbar');
+  if (ticker.parentElement !== tickerHome) tickerHome.append(ticker);
   const prompt = $('#prompt');
   const promptHome = landscapePhone ? $('#side') : wrap;
   if (prompt.parentElement !== promptHome) {
@@ -1787,7 +1882,7 @@ function layout() {
   }
   const availW = wrap.clientWidth - BOARD_FRAME * 2;
   let availH;
-  if (desktop || landscapePhone || portraitPhone) {
+  if (desktop || landscapePhone || portraitPhone || portraitTablet) {
     // 격자가 정해 준 보드 영역의 실제 높이에서 안내 문구와 테두리를 뺀다
     const style = getComputedStyle(wrap);
     const padding = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
@@ -1805,6 +1900,19 @@ function init() {
   loadPrefs();
   if (!app.prefs.seats) app.prefs.seats = defaultSeats();
   app.renderer = new BoardRenderer($('#board'));
+  // ?ui=new / ?ui=old 로 화면 방식을 바로 고를 수 있다 (휴대폰에서 비교해 보기 쉽게)
+  const uiParam = new URLSearchParams(location.search).get('ui');
+  if (uiParam === 'new' || uiParam === 'old') {
+    app.prefs.ui = uiParam === 'new' ? 'game' : 'classic';
+    savePrefs();
+  }
+  applyUI();
+  document.querySelectorAll('#ui-seg button').forEach((b) => b.addEventListener('click', () => setUI(b.dataset.ui)));
+  $('#btn-go-local').addEventListener('click', () => setStartView('local'));
+  $('#btn-go-online').addEventListener('click', () => setStartView('online'));
+  $('#btn-start-back').addEventListener('click', () => setStartView('home'));
+  // 새 화면: 두 손가락 확대·두 번 탭 확대를 막아 앱처럼 (iOS 사파리)
+  document.addEventListener('gesturestart', (e) => isGameUI() && e.preventDefault());
 
   document.querySelectorAll('#player-count button').forEach((b) => b.addEventListener('click', () => {
     app.prefs.playerCount = Number(b.dataset.n);
