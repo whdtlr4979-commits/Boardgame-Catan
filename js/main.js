@@ -35,6 +35,7 @@ const app = {
   tickerTimer: null,
   viewChain: Promise.resolve(),
   modalOpen: false,
+  modalArmed: true,
   prevHand: null,
   dialog: null,
   // 온라인 상태
@@ -134,6 +135,9 @@ function openModal(build, { dismissable = false, name = 'misc', wide = false } =
   box.replaceChildren();
   box.classList.toggle('wide', wide);
   box.classList.remove('paged');
+  // 보드를 탭해서 창이 열리면 그 탭이 창 안의 버튼을 대신 누를 수 있다 (휴대폰 브라우저는 손을 뗀 뒤 그 자리로 클릭을 보낸다).
+  // 그래서 창이 새로 열린 뒤에는 창 안에서 시작된 누름만 받는다 (init의 #modal 클릭 막기)
+  if (modal.classList.contains('hidden')) app.modalArmed = false;
   build(box);
   modal.classList.remove('hidden');
   app.modalOpen = true;
@@ -832,9 +836,11 @@ function handlePick(key) {
     if (s.phase === 'setup') perform(p, { type: 'placeRoad', edge: id });
     else perform(p, { type: 'buildRoad', edge: id });
   } else if (kind === 'h') {
+    // 상대가 둘 이상 붙어 있으면 카드가 없는 사람까지 보여 주고 직접 고르게 한다
+    const targets = G().robberTargets(id, p);
     const victims = G().robberVictims(id, p);
-    if (victims.length <= 1) perform(p, { type: 'moveRobber', hex: id, victim: victims[0] });
-    else showVictimDialog(id, victims);
+    if (targets.length >= 2 && victims.length >= 1) showVictimDialog(id, targets, victims);
+    else perform(p, { type: 'moveRobber', hex: id, victim: victims[0] });
   }
 }
 
@@ -932,19 +938,20 @@ function showDiscardDialog(p) {
   }, { name: 'discard' });
 }
 
-function showVictimDialog(hex, victims) {
+function showVictimDialog(hex, targets, victims) {
   const s = S();
   openModal((box) => {
     box.append(h('h2', {}, '누구에게서 빼앗을까요?'));
     const list = h('div', { class: 'response-list' });
-    for (const v of victims) {
+    for (const v of targets) {
+      const can = victims.includes(v);
       list.append(h('div', { class: 'response' },
         h('span', { class: 'swatch', style: { width: '14px', height: '14px', border: '2px solid #120c08', background: color(v).main } }),
         h('span', { class: 'who' }, `${s.players[v].name} (카드 ${handTotal(s.players[v].resources)}장)`),
-        h('button', { class: 'btn small primary', onclick: () => {
+        h('button', { class: 'btn small primary', disabled: !can, onclick: () => {
           closeModal();
           perform(s.current, { type: 'moveRobber', hex, victim: v });
-        } }, '선택')));
+        } }, can ? '선택' : '카드 없음')));
     }
     box.append(list, h('div', { class: 'modal-actions' }, h('button', { class: 'btn', onclick: () => {
       closeModal();
@@ -1953,6 +1960,14 @@ function init() {
   document.fonts?.ready.then(layout);
   setupChat();
   $('#btn-notice-ok').addEventListener('click', closeNotice);
+  // 창이 열린 뒤 창 안에서 누르기 시작한 클릭만 통과시킨다 (키보드로 누른 클릭은 detail이 0이라 그대로 통과)
+  const modalEl = $('#modal');
+  modalEl.addEventListener('pointerdown', () => { app.modalArmed = true; }, true);
+  modalEl.addEventListener('click', (e) => {
+    if (app.modalArmed || e.detail === 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+  }, true);
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && notices.queue.length) closeNotice();
     else if (e.key === 'Escape' && chat.open && !app.modalOpen) closeChat();

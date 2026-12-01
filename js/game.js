@@ -180,6 +180,18 @@ export class Game {
     return TOPO.hexes.map((h) => h.id).filter((h) => h !== this.state.board.robber);
   }
 
+  // 도둑을 놓을 지형에 건물이 있는 상대 (카드가 없는 사람 포함)
+  robberTargets(hexId, p) {
+    const s = this.state;
+    const targets = new Set();
+    for (const v of TOPO.hexes[hexId].vertices) {
+      const b = s.buildings[v];
+      if (b && b.player !== p) targets.add(b.player);
+    }
+    return [...targets];
+  }
+
+  // 그중 카드를 빼앗을 수 있는 상대 (카드가 1장 이상)
   robberVictims(hexId, p) {
     const s = this.state;
     const victims = new Set();

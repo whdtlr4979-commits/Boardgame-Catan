@@ -129,6 +129,32 @@ test('7: 8장 이상이면 절반 버리고 도둑 이동', () => {
   assert.equal(s.phase, 'main');
 });
 
+test('도둑: 상대가 둘이면 고른 사람에게서만 빼앗고, 카드 없는 사람은 고를 수 없다', () => {
+  const game = setupGame(5);
+  const s = game.state;
+  while (s.phase === 'setup') game.act(s.current, chooseAction(game, s.current));
+  // 빈 지형 하나에 1·2번 개척지를 마주 보게 놓는다
+  const hex = TOPO.hexes.find((h) => h.id !== s.board.robber);
+  for (const v of hex.vertices) delete s.buildings[v];
+  s.buildings[hex.vertices[0]] = { player: 1, type: 'settlement' };
+  s.buildings[hex.vertices[3]] = { player: 2, type: 'settlement' };
+  s.players[0].resources = { wood: 0, brick: 0, wool: 0, grain: 0, ore: 0 };
+  s.players[1].resources = { wood: 2, brick: 0, wool: 0, grain: 0, ore: 0 };
+  s.players[2].resources = { wood: 0, brick: 0, wool: 0, grain: 0, ore: 0 };
+  s.phase = 'robber';
+  s.current = 0;
+  assert.deepEqual(game.robberTargets(hex.id, 0).sort(), [1, 2]);
+  assert.deepEqual(game.robberVictims(hex.id, 0), [1]);
+  assert.throws(() => game.act(0, { type: 'moveRobber', hex: hex.id }), /고르세요/);
+  assert.throws(() => game.act(0, { type: 'moveRobber', hex: hex.id, victim: 2 }), /고르세요/);
+  s.players[2].resources = { wood: 0, brick: 0, wool: 0, grain: 0, ore: 3 };
+  game.act(0, { type: 'moveRobber', hex: hex.id, victim: 2 });
+  assert.equal(s.players[1].resources.wood, 2);
+  assert.equal(s.players[2].resources.ore, 2);
+  assert.equal(s.players[0].resources.ore, 1);
+  assert.equal(s.lastSteal.victim, 2);
+});
+
 test('최장 교역로: 5개 이상, 상대 개척지로 끊김', () => {
   const game = setupGame(5);
   const s = game.state;
