@@ -65,6 +65,8 @@ export function createGameState({ players, rng = Math.random, firstPlayer } = {}
     winner: null,
     log: [],
     lastProduction: null,
+    // 주사위 합 2~12가 나온 횟수 (rollCounts[합 - 2])
+    rollCounts: Array(11).fill(0),
   };
 }
 
@@ -180,6 +182,18 @@ export class Game {
     return TOPO.hexes.map((h) => h.id).filter((h) => h !== this.state.board.robber);
   }
 
+  // 도둑을 놓을 지형에 건물이 있는 상대 (카드가 없는 사람 포함)
+  robberTargets(hexId, p) {
+    const s = this.state;
+    const targets = new Set();
+    for (const v of TOPO.hexes[hexId].vertices) {
+      const b = s.buildings[v];
+      if (b && b.player !== p) targets.add(b.player);
+    }
+    return [...targets];
+  }
+
+  // 그중 카드를 빼앗을 수 있는 상대 (카드가 1장 이상)
   robberVictims(hexId, p) {
     const s = this.state;
     const victims = new Set();
@@ -369,6 +383,12 @@ export class Game {
     s.dice = d;
     s.rollId = this.nextEventId();
     const sum = d[0] + d[1];
+    if (!s.rollCounts) {
+      // 이 기록이 생기기 전에 시작한 게임: 지금부터 센다
+      s.rollCounts = Array(11).fill(0);
+      s.rollCountsFrom = s.turn;
+    }
+    s.rollCounts[sum - 2]++;
     this.log(`${s.players[p].name}: 주사위 ${d[0]} + ${d[1]} = ${sum}`, p);
     if (sum === 7) {
       s.lastProduction = null;

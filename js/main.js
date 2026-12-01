@@ -35,6 +35,7 @@ const app = {
   tickerTimer: null,
   viewChain: Promise.resolve(),
   modalOpen: false,
+  modalArmed: true,
   prevHand: null,
   dialog: null,
   // 온라인 상태
@@ -117,6 +118,9 @@ function aiDelay(base) {
   return base * f;
 }
 
+// 창이 열린 직후 이 시간 안에 시작된 누름은 무시한다 (더블클릭의 두 번째 클릭, 휴대폰 탭이 넘어온 클릭)
+const MODAL_GUARD_MS = 400;
+
 // ---------- 처음 화면 단계 ----------
 // home(메뉴) → local(이 기기에서 새 게임) / online(온라인 대전): 어떤 화면도 스크롤 없이 한 화면에
 const START_VIEW_TITLES = { local: '이 기기에서 새 게임', online: '온라인 대전' };
@@ -128,19 +132,26 @@ function setStartView(view) {
 }
 
 // ---------- 모달 ----------
-function openModal(build, { dismissable = false, name = 'misc', wide = false } = {}) {
+function openModal(build, { dismissable = false, name = 'misc', wide = false, autofocus = true } = {}) {
   const modal = $('#modal');
   const box = modal.querySelector('.modal-box');
   box.replaceChildren();
   box.classList.toggle('wide', wide);
   box.classList.remove('paged');
+  // 보드를 탭·더블클릭해서 창이 열리면 그 누름이 창 안의 버튼을 대신 누를 수 있다
+  // (휴대폰 브라우저는 손을 뗀 뒤 그 자리로 클릭을 보내고, PC에선 더블클릭의 두 번째 클릭이 창에 닿는다).
+  // 그래서 창이 새로 열리고 잠시 뒤 창 안에서 시작된 누름만 받는다 (init의 #modal 클릭 막기)
+  if (modal.classList.contains('hidden')) {
+    app.modalArmed = false;
+    app.modalOpenedAt = performance.now();
+  }
   build(box);
   modal.classList.remove('hidden');
   app.modalOpen = true;
   app.dialog = name;
   modal.onclick = dismissable ? (e) => e.target === modal && closeModal() : null;
   const first = box.querySelector('button:not(:disabled)');
-  if (first && window.matchMedia('(pointer: fine)').matches) first.focus();
+  if (autofocus && first && window.matchMedia('(pointer: fine)').matches) first.focus();
 }
 
 function closeModal() {
@@ -832,9 +843,11 @@ function handlePick(key) {
     if (s.phase === 'setup') perform(p, { type: 'placeRoad', edge: id });
     else perform(p, { type: 'buildRoad', edge: id });
   } else if (kind === 'h') {
+    // 상대가 둘 이상 붙어 있으면 카드가 없는 사람까지 보여 주고 직접 고르게 한다
+    const targets = G().robberTargets(id, p);
     const victims = G().robberVictims(id, p);
-    if (victims.length <= 1) perform(p, { type: 'moveRobber', hex: id, victim: victims[0] });
-    else showVictimDialog(id, victims);
+    if (targets.length >= 2 && victims.length >= 1) showVictimDialog(id, targets, victims);
+    else perform(p, { type: 'moveRobber', hex: id, victim: victims[0] });
   }
 }
 
@@ -932,25 +945,27 @@ function showDiscardDialog(p) {
   }, { name: 'discard' });
 }
 
-function showVictimDialog(hex, victims) {
+function showVictimDialog(hex, targets, victims) {
   const s = S();
   openModal((box) => {
     box.append(h('h2', {}, '누구에게서 빼앗을까요?'));
     const list = h('div', { class: 'response-list' });
-    for (const v of victims) {
+    for (const v of targets) {
+      const can = victims.includes(v);
       list.append(h('div', { class: 'response' },
         h('span', { class: 'swatch', style: { width: '14px', height: '14px', border: '2px solid #120c08', background: color(v).main } }),
         h('span', { class: 'who' }, `${s.players[v].name} (카드 ${handTotal(s.players[v].resources)}장)`),
-        h('button', { class: 'btn small primary', onclick: () => {
+        h('button', { class: 'btn small primary', disabled: !can, onclick: () => {
           closeModal();
           perform(s.current, { type: 'moveRobber', hex, victim: v });
-        } }, '선택')));
+        } }, can ? '선택' : '카드 없음')));
     }
     box.append(list, h('div', { class: 'modal-actions' }, h('button', { class: 'btn', onclick: () => {
       closeModal();
       refresh();
     } }, '다른 곳 고르기')));
-  });
+    // 첫 사람에게 포커스가 가 있으면 Enter·스페이스 한 번에 골라져 버리므로 자동 포커스는 하지 않는다
+  }, { autofocus: false });
 }
 
 function showDevDialog() {
@@ -1192,6 +1207,54 @@ function showGameOver() {
   }, { name: 'gameOver' });
 }
 
+// 주사위 기록: 이번 게임에서 합 2~12가 몇 번 나왔는지 (막대) 와 확률상 예상 횟수 (가는 선)
+const ROLL_WAYS = [1, 2, 3, 4, 5, 6, 5, 4, 3, 2, 1]; // 합 2~12가 나오는 경우의 수 (36가지 중)
+function showRollStats(back) {
+  const s = S();
+  const counts = s.rollCounts || Array(11).fill(0);
+  const total = counts.reduce((a, b) => a + b, 0);
+  const expected = ROLL_WAYS.map((w) => (total * w) / 36);
+  const max = Math.max(1, ...counts, ...expected);
+  const pct = (n) => (total ? `${Math.round((n / total) * 100)}%` : '0%');
+  openModal((box) => {
+    const info = h('p', { class: 'roll-info', 'aria-live': 'polite' });
+    const describe = (i) => {
+      const sum = i + 2;
+      info.replaceChildren(h('b', {}, `${sum}`), ` 나온 횟수 ${counts[i]}번 (${pct(counts[i])}) · 확률상 ${((ROLL_WAYS[i] / 36) * 100).toFixed(1)}% (약 ${expected[i].toFixed(1)}번)`);
+      cols.forEach((c, k) => c.classList.toggle('on', k === i));
+    };
+    const cols = counts.map((n, i) => {
+      const sum = i + 2;
+      const col = h('button', {
+        type: 'button',
+        class: `roll-col${sum === 6 || sum === 8 ? ' hot' : ''}${sum === 7 ? ' seven' : ''}`,
+        'aria-label': `${sum}: ${n}번, 확률상 약 ${expected[i].toFixed(1)}번`,
+        onclick: () => describe(i),
+        onpointerenter: (e) => e.pointerType === 'mouse' && describe(i),
+      },
+      h('span', { class: 'roll-plot' },
+        h('i', { class: 'roll-bar', style: { height: `${(n / max) * 100}%` } }),
+        total ? h('i', { class: 'roll-exp', style: { bottom: `${(expected[i] / max) * 100}%` } }) : null),
+      h('span', { class: 'roll-sum' }, sum),
+      h('span', { class: 'roll-n' }, n));
+      return col;
+    });
+    box.append(
+      h('h2', {}, '주사위 기록'),
+      h('p', { class: 'roll-sub' }, total ? `이번 게임에서 주사위를 ${total}번 굴렸어요.` : '아직 굴린 주사위가 없어요.',
+        s.rollCountsFrom ? ` (${s.rollCountsFrom}턴부터 센 기록)` : ''),
+      h('div', { class: 'roll-chart', role: 'group', 'aria-label': '합별로 나온 횟수' }, cols),
+      h('div', { class: 'roll-legend', 'aria-hidden': 'true' },
+        h('span', {}, h('i', { class: 'lg-bar' }), '나온 횟수'),
+        h('span', {}, h('i', { class: 'lg-exp' }), '확률상 예상')),
+      info,
+      h('div', { class: 'modal-actions' }, h('button', { class: 'btn', onclick: back || closeModal }, '닫기')));
+    // 처음에는 가장 많이 나온 숫자를 설명한다
+    if (total) describe(counts.indexOf(Math.max(...counts)));
+    else info.textContent = '막대를 누르면 그 숫자가 몇 번 나왔는지 보여 줘요.';
+  }, { dismissable: true, autofocus: false });
+}
+
 function showCostTable() {
   openModal((box) => {
     const row = (icon, name, cost, note) => h('tr', {},
@@ -1283,6 +1346,7 @@ function showMenu() {
       h('div', { class: 'start-actions' },
         h('button', { class: 'btn primary', onclick: () => { closeModal(); advance(); } }, '계속하기'),
         ...takeovers,
+        h('button', { class: 'btn', onclick: () => showRollStats(showMenu) }, '주사위 기록'),
         h('button', { class: 'btn', onclick: showCostTable }, '건설 비용'),
         h('button', { class: 'btn', onclick: () => showRules(showMenu) }, '게임 규칙'),
         h('button', { class: 'btn danger', onclick: () => {
@@ -1902,6 +1966,10 @@ function init() {
   });
   $('#btn-rules').addEventListener('click', () => showRules());
   $('#btn-menu').addEventListener('click', showMenu);
+  // 위쪽 주사위를 누르면 주사위 기록
+  const diceEl = $('#dice');
+  diceEl.addEventListener('click', () => app.game && !app.modalOpen && showRollStats());
+  diceEl.addEventListener('keydown', (e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), diceEl.click()));
   $('#btn-add-ai').addEventListener('click', () => app.net?.lobby('addAI').catch((err) => toast(err.message)));
   $('#btn-start-online').addEventListener('click', () => {
     enterFullscreen();
@@ -1953,6 +2021,14 @@ function init() {
   document.fonts?.ready.then(layout);
   setupChat();
   $('#btn-notice-ok').addEventListener('click', closeNotice);
+  // 창이 열린 뒤 창 안에서 누르기 시작한 클릭만 통과시킨다 (키보드로 누른 클릭은 detail이 0이라 그대로 통과)
+  const modalEl = $('#modal');
+  modalEl.addEventListener('pointerdown', () => { app.modalArmed = performance.now() - (app.modalOpenedAt || 0) > MODAL_GUARD_MS; }, true);
+  modalEl.addEventListener('click', (e) => {
+    if (app.modalArmed || e.detail === 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+  }, true);
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && notices.queue.length) closeNotice();
     else if (e.key === 'Escape' && chat.open && !app.modalOpen) closeChat();
