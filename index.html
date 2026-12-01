@@ -25,25 +25,34 @@
     <!-- 시작 화면 -->
     <section id="start-screen" class="screen">
       <div class="start-box panel">
-        <canvas id="logo" aria-hidden="true"></canvas>
-        <h1>카탄 개척자</h1>
-        <p class="subtitle">섬을 개척하고 10점을 먼저 모으세요!</p>
+        <!-- 새 화면(미리보기): 처음 화면을 '메뉴 → 혼자 하기 / 온라인' 단계로 나눠 스크롤 없이 한 화면에 -->
+        <div class="view-head v2-only" data-views="local online">
+          <button type="button" id="btn-start-back" class="btn small">뒤로</button>
+          <h2 id="start-view-title"></h2>
+        </div>
+        <div class="hero" data-views="home">
+          <canvas id="logo" aria-hidden="true"></canvas>
+          <h1>카탄 개척자</h1>
+          <p class="subtitle">섬을 개척하고 10점을 먼저 모으세요!</p>
+        </div>
+        <button type="button" id="btn-go-local" class="btn primary big v2-only" data-views="home">이 기기에서 새 게임</button>
 
-        <div class="setting-row">
+        <div class="setting-row" data-views="local">
           <span class="label">인원</span>
           <div class="seg" id="player-count">
             <button type="button" data-n="3">3명</button>
             <button type="button" data-n="4" class="on">4명</button>
           </div>
         </div>
-        <div id="seat-list"></div>
+        <div id="seat-list" data-views="local"></div>
 
         <div class="start-actions">
-          <button type="button" id="btn-new" class="btn primary big">이 기기에서 새 게임</button>
-          <button type="button" id="btn-continue" class="btn big hidden">이어하기</button>
+          <button type="button" id="btn-new" class="btn primary big" data-views="local">이 기기에서 새 게임</button>
+          <button type="button" id="btn-continue" class="btn big hidden" data-views="home">이어하기</button>
         </div>
+        <button type="button" id="btn-go-online" class="btn big v2-only" data-views="home">온라인 대전</button>
 
-        <div class="online-box">
+        <div class="online-box" data-views="online">
           <h2>온라인 대전</h2>
           <p class="online-note" id="online-note">온라인 대전 준비 중…</p>
           <div id="online-controls" class="hidden">
@@ -59,7 +68,14 @@
           </div>
         </div>
 
-        <button type="button" id="btn-rules" class="btn rules-btn">게임 규칙</button>
+        <button type="button" id="btn-rules" class="btn rules-btn" data-views="home">게임 규칙</button>
+        <div class="ui-switch" data-views="home">
+          <span class="label">화면</span>
+          <div class="seg" id="ui-seg">
+            <button type="button" data-ui="classic">지금 화면</button>
+            <button type="button" data-ui="game">새 화면 (미리보기)</button>
+          </div>
+        </div>
       </div>
     </section>
 
