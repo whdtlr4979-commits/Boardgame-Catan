@@ -5,6 +5,7 @@ import {
 import { Game, RuleError, handTotal } from './game.js';
 import { chooseAction, respondToTrade } from './ai.js';
 import { BoardRenderer, LOGICAL_W, LOGICAL_H } from './render.js';
+import { TOPO } from './board.js';
 import { iconURL, pieceColors, drawLogo as paintLogo } from './art.js';
 import { h, $ } from './dom.js';
 import { RULES_HTML } from './rules.js';
@@ -795,6 +796,7 @@ function renderPrompt() {
   }
   if (!isHumanTurn()) {
     if (s.phase === 'discard') el.textContent = '카드를 버리는 중…';
+    else if (canCheer()) el.textContent = `${josa(s.players[s.current].name, '이', '가')} 도둑을 옮기는 중 · 땅을 눌러 추천해 보세요 👍`;
     return;
   }
   const touch = !window.matchMedia('(pointer: fine)').matches;
@@ -858,6 +860,11 @@ function confirmSelection() {
 }
 
 function onBoardPointer(e) {
+  if (canCheer() && !app.modalOpen) {
+    const key = app.renderer.pick(e.clientX, e.clientY, { hexes: G().legalRobberHexes() });
+    if (key) sendCheer(Number(key.slice(1)));
+    return;
+  }
   if (!isHumanTurn() || app.modalOpen) return;
   const key = app.renderer.pick(e.clientX, e.clientY, boardView());
   if (!key) {
@@ -1434,6 +1441,7 @@ function connectOnline(code, token, name) {
   app.stateKey = null;
   app.shownGameOver = false;
   resetChat();
+  cheers.seen = null;
   app.net = new OnlineSession(code, token, { onView, onStatus: setNetStatus });
   app.net.connect();
   $('#btn-chat').classList.remove('hidden');
@@ -1455,6 +1463,53 @@ function leaveOnline({ forget = false, message } = {}) {
   clearInviteParam();
   showStart();
   if (message) toast(message, 2600);
+}
+
+// ---------- 도둑 추천 (따봉) ----------
+// 온라인에서 다른 사람이 도둑을 옮길 때, 나머지 플레이어는 지형을 눌러 '여기!'를 보낼 수 있다.
+// 누를 때마다 그 지형에서 따봉이 튀어 오르고, 모두의 화면에 보인다 (누른 사람 색 점과 함께).
+const cheers = { seen: null, you: null };
+
+function canCheer() {
+  if (!app.net || !app.game) return false;
+  const s = S();
+  return s.phase === 'robber' && app.viewer !== null && app.viewer !== undefined && app.viewer !== s.current;
+}
+
+function sendCheer(hex) {
+  popCheer(hex, app.viewer); // 내 따봉은 바로 보여 준다
+  app.net.cheer(hex).catch(() => {});
+}
+
+function updateCheers(view) {
+  if (!Array.isArray(view?.cheers)) return;
+  cheers.you = view.you ?? cheers.you;
+  const last = view.cheers.at(-1)?.id ?? 0;
+  // 처음 받은 목록(접속 전 것)은 다시 띄우지 않는다
+  if (cheers.seen === null) {
+    cheers.seen = last;
+    return;
+  }
+  for (const c of view.cheers) if (c.id > cheers.seen && c.seat !== cheers.you) popCheer(c.hex, c.seat);
+  cheers.seen = Math.max(cheers.seen, last);
+}
+
+function popCheer(hex, seat) {
+  if (!app.game || $('#game-screen').classList.contains('hidden')) return;
+  const wrap = $('#board-wrap');
+  const at = app.renderer.toClient(TOPO.hexes[hex].x, TOPO.hexes[hex].y);
+  const base = wrap.getBoundingClientRect();
+  const el = h('span', { class: 'cheer', 'aria-hidden': 'true' },
+    h('b', {}, '👍'),
+    h('i', { style: { background: color(seat).main } }));
+  // 같은 곳을 연달아 눌러도 겹치지 않게 조금씩 흩뜨린다
+  const jx = (Math.random() - 0.5) * 18;
+  el.style.left = `${at.x - base.left + jx}px`;
+  el.style.top = `${at.y - base.top}px`;
+  el.style.setProperty('--tilt', `${Math.round((Math.random() - 0.5) * 24)}deg`);
+  el.addEventListener('animationend', () => el.remove());
+  setTimeout(() => el.remove(), 1600); // '동작 줄이기' 설정으로 애니메이션이 없을 때도 지운다
+  wrap.append(el);
 }
 
 // ---------- 채팅 ----------
@@ -1570,6 +1625,7 @@ function setupChat() {
 // 방장에게서 온 화면 상태는 순서대로 처리한다 (주사위 연출이 끝날 때까지 다음 상태를 기다림)
 function onView(view) {
   updateChat(view);
+  updateCheers(view);
   app.viewChain = app.viewChain.then(() => handleView(view)).catch((err) => console.error(err));
 }
 
