@@ -223,3 +223,26 @@ test('교역 제안은 상대가 그 카드를 가졌는지 드러내지 않는�
   room.act(tokens[me], { type: 'confirmTrade', partner: has });
   assert.equal(s.players[me].resources.ore, 1);
 });
+
+test('도둑 추천: 도둑을 옮길 때 다른 사람만 놓을 수 있는 지형에 따봉을 보내고, 모두에게 보인다', () => {
+  const { room, a, b } = setupRoom();
+  const s = room.game.state;
+  // 도둑 옮기기 단계가 아닐 때는 보낼 수 없다
+  assert.throws(() => room.cheer(b.token, 0), RoomError);
+  s.phase = 'robber';
+  s.current = 0;
+  const legal = room.game.legalRobberHexes();
+  // 도둑을 옮기는 사람(0)은 추천하지 않는다, 지금 도둑이 있는 곳은 안 된다
+  assert.throws(() => room.cheer(a.token, legal[0]), RoomError);
+  assert.throws(() => room.cheer(b.token, s.board.robber), RoomError);
+  assert.throws(() => room.cheer(b.token, 99), RoomError);
+  const v0 = room.version;
+  room.cheer(b.token, legal[0]);
+  assert.equal(room.version, v0 + 1);
+  const seen = room.view(0).cheers;
+  assert.equal(seen.length, 1);
+  assert.deepEqual({ seat: seen[0].seat, hex: seen[0].hex }, { seat: 1, hex: legal[0] });
+  assert.deepEqual(room.view(2).cheers.map((c) => c.id), seen.map((c) => c.id));
+  // 저장하지 않는 신호
+  assert.equal(JSON.stringify(room.toJSON()).includes('cheer'), false);
+});

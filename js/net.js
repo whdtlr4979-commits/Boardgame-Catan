@@ -195,6 +195,10 @@ class Host {
         room.say(msg.token, msg.text);
         reply({ t: 'res', id: msg.id, data: room.view(room.seatOf(msg.token)) });
         return;
+      case 'cheer':
+        room.cheer(msg.token, msg.hex);
+        reply({ t: 'res', id: msg.id, data: room.view(room.seatOf(msg.token)) });
+        return;
       case 'lobby': {
         room.lobby(msg.token, String(msg.op || ''), msg.data || {});
         const seat = room.seats.findIndex((s) => s.token === msg.token);
@@ -589,6 +593,9 @@ export class OnlineSession {
         } else if (kind === 'chat') {
           this.room.say(this.token, body.text);
           data = this.room.view(this.room.seatOf(this.token));
+        } else if (kind === 'cheer') {
+          this.room.cheer(this.token, body.hex);
+          data = this.room.view(this.room.seatOf(this.token));
         } else {
           this.room.lobby(this.token, body.op, body.data);
           const seat = this.room.seats.findIndex((s) => s.token === this.token);
@@ -616,6 +623,11 @@ export class OnlineSession {
 
   say(text) {
     return this.request('chat', { text });
+  }
+
+  // 도둑 추천: 지형 하나에 따봉
+  cheer(hex) {
+    return this.request('cheer', { hex });
   }
 
   close() {

@@ -195,6 +195,15 @@ export class BoardRenderer {
     this.draw();
   }
 
+  // 보드 좌표 → 화면 좌표 (toLogical의 반대)
+  toClient(x, y) {
+    const rect = this.canvas.getBoundingClientRect();
+    return {
+      x: rect.left + ((x + OX) / LOGICAL_W) * rect.width,
+      y: rect.top + ((y + OY) / LOGICAL_H) * rect.height,
+    };
+  }
+
   toLogical(clientX, clientY) {
     const rect = this.canvas.getBoundingClientRect();
     return {

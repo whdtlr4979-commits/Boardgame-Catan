@@ -21,6 +21,10 @@ const SAVE_FORMAT = 1;
 export const CHAT_KEEP = 50;
 export const CHAT_MAX_LEN = 120;
 const CHAT_GAP_MS = 400;
+// 도둑 추천(따봉): 저장하지 않는 잠깐 보이는 신호. 최근 것만 보내고, 너무 빠른 연타만 막는다
+const CHEER_KEEP = 30;
+const CHEER_SHOW_MS = 5000;
+const CHEER_GAP_MS = 100;
 
 // 브라우저와 Node 모두에서 쓰는 무작위 값
 const randomHex = (bytes) => Array.from(globalThis.crypto.getRandomValues(new Uint8Array(bytes)), (b) => b.toString(16).padStart(2, '0')).join('');
@@ -69,6 +73,8 @@ export class Room {
     this.onPersist = null;
     this.chat = []; // { id, seat, name, text, at }
     this.chatSeq = 0;
+    this.cheers = []; // { id, seat, hex, at } 도둑 추천 (저장하지 않음)
+    this.cheerSeq = 0;
   }
 
   // ---------- 저장/복원 ----------
@@ -330,6 +336,25 @@ export class Room {
     this.changed();
   }
 
+  // ---------- 도둑 추천 ----------
+  // 도둑을 옮기는 차례에 다른 플레이어가 지형을 눌러 '여기!'(따봉)를 보낸다
+  cheer(token, hex) {
+    const seat = this.seatOf(token);
+    if (!this.started) throw new RoomError('게임이 시작되지 않았습니다.');
+    const s = this.game.state;
+    if (s.phase !== 'robber') throw new RoomError('지금은 도둑을 옮기는 때가 아닙니다.');
+    if (seat === s.current) throw new RoomError('도둑을 옮기는 사람은 추천할 수 없습니다.');
+    const h = Number(hex);
+    if (!this.game.legalRobberHexes().includes(h)) throw new RoomError('도둑을 놓을 수 없는 곳입니다.');
+    const st = this.seats[seat];
+    const now = Date.now();
+    if (st.lastCheer && now - st.lastCheer < CHEER_GAP_MS) return;
+    st.lastCheer = now;
+    this.cheers.push({ id: ++this.cheerSeq, seat, hex: h, at: now });
+    if (this.cheers.length > CHEER_KEEP) this.cheers.splice(0, this.cheers.length - CHEER_KEEP);
+    this.changed({ persist: false });
+  }
+
   // ---------- 동기화 ----------
   changed({ persist = true } = {}) {
     this.version++;
@@ -368,6 +393,7 @@ export class Room {
       started: this.started,
       trade: this.trade,
       chat: this.chat.slice(),
+      cheers: this.cheers.filter((c) => Date.now() - c.at < CHEER_SHOW_MS),
     };
     if (!this.started) return { ...meta, state: null };
     const st = structuredClone(this.game.state);
