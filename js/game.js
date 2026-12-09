@@ -13,6 +13,26 @@ const total = (hand) => (hand.hidden !== undefined ? hand.hidden : RESOURCES.red
 const fmtCards = (cards) =>
   RESOURCES.filter((r) => cards[r] > 0).map((r) => `${RESOURCE_NAMES[r]} ${cards[r]}`).join(', ');
 
+// ---------- 플레이 시간 ----------
+// clock.ms: 지금까지 쌓인 시간, clock.since: 지금 재고 있는 구간의 시작 (멈춰 있으면 null).
+// 게임이 열려 있는 동안만 센다: 다시 열 때(resumeClock)는 닫혀 있던 시간을 빼고 이어서 잰다.
+export function resumeClock(s, now = Date.now()) {
+  if (!s.clock) s.clock = { ms: 0, since: null };
+  s.clock.since = s.phase === 'gameOver' ? null : now;
+}
+
+// 지금까지의 시간을 쌓는다 (저장·동기화할 때마다). 게임이 끝나면 멈춘다.
+export function tickClock(s, now = Date.now()) {
+  if (!s.clock) s.clock = { ms: 0, since: null };
+  if (s.clock.since !== null) s.clock.ms += Math.max(0, now - s.clock.since);
+  s.clock.since = s.phase === 'gameOver' ? null : now;
+}
+
+export function playTime(s, now = Date.now()) {
+  if (!s.clock) return 0;
+  return s.clock.ms + (s.clock.since !== null ? Math.max(0, now - s.clock.since) : 0);
+}
+
 export function handTotal(hand) {
   return total(hand);
 }
@@ -67,6 +87,7 @@ export function createGameState({ players, rng = Math.random, firstPlayer } = {}
     lastProduction: null,
     // 주사위 합 2~12가 나온 횟수 (rollCounts[합 - 2])
     rollCounts: Array(11).fill(0),
+    clock: { ms: 0, since: null },
   };
 }
 

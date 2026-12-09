@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { TOPO, generateBoard, CORNER_HEXES, spiralOrder } from '../js/board.js';
-import { Game, RuleError } from '../js/game.js';
+import { Game, RuleError, resumeClock, tickClock, playTime } from '../js/game.js';
 import { chooseAction } from '../js/ai.js';
 import { PIPS, LETTERED_TOKENS } from '../js/constants.js';
 
@@ -170,6 +170,26 @@ test('주사위 기록: 굴릴 때마다 합별 횟수를 센다', () => {
   old.act(old.state.current, { type: 'rollDice', dice: [6, 6] });
   assert.equal(old.state.rollCounts[10], 1);
   assert.equal(old.state.rollCountsFrom, old.state.turn);
+});
+
+test('플레이 시간: 열려 있는 동안만 쌓이고, 닫혀 있던 시간은 빼며, 게임이 끝나면 멈춘다', () => {
+  const s = setupGame(8).state;
+  assert.equal(playTime(s, 1000), 0);
+  resumeClock(s, 1000);
+  assert.equal(playTime(s, 61000), 60000);
+  tickClock(s, 61000); // 저장
+  // 앱을 닫았다가 한 시간 뒤 다시 열면 그 사이는 세지 않는다
+  resumeClock(s, 3661000);
+  assert.equal(playTime(s, 3671000), 70000);
+  s.phase = 'gameOver';
+  tickClock(s, 3681000);
+  assert.equal(playTime(s, 9999999), 80000);
+  // 예전 저장 게임(시계 없음)도 지금부터 잰다
+  const old = setupGame(9).state;
+  delete old.clock;
+  assert.equal(playTime(old, 5), 0);
+  resumeClock(old, 0);
+  assert.equal(playTime(old, 5000), 5000);
 });
 
 test('최장 교역로: 5개 이상, 상대 개척지로 끊김', () => {

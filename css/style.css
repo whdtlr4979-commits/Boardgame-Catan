@@ -193,6 +193,13 @@ h1, h2, h3, .btn, .tabs button, .seg button { font-family: var(--font); font-wei
 #ticker .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
 #ticker .txt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+/* 플레이 시간: 작은 시계 그림과 분:초 */
+.play-time { flex: none; display: inline-flex; align-items: center; gap: 4px; font-size: 13px; color: var(--muted); white-space: nowrap; }
+.play-time b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.play-time i { position: relative; width: 12px; height: 12px; border: 1.5px solid currentColor; border-radius: 50%; }
+.play-time i::before, .play-time i::after { content: ''; position: absolute; left: 50%; bottom: 50%; width: 1.5px; margin-left: -0.75px; background: currentColor; transform-origin: 50% 100%; border-radius: 1px; }
+.play-time i::before { height: 4px; }
+.play-time i::after { height: 3px; transform: rotate(90deg); }
 #dice { display: flex; gap: 6px; min-height: 34px; cursor: pointer; border-radius: 8px; }
 #dice:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .die { width: 34px; height: 34px; background: var(--paper); border: 1.5px solid var(--ink); border-radius: 7px; display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); padding: 5px; }
@@ -527,6 +534,8 @@ h1, h2, h3, .btn, .tabs button, .seg button { font-family: var(--font); font-wei
   .turn-name { font-size: 15px; }
   .phase-chip { font-size: 11px; padding: 2px 7px; }
   .turn-no { display: none; }
+  .play-time { font-size: 11.5px; gap: 3px; }
+  .play-time i { width: 10px; height: 10px; }
   #dice { min-height: 26px; gap: 4px; }
   #dice .die { width: 26px; height: 26px; padding: 4px; border-radius: 7px; }
   #dice .die i { width: 4.5px; height: 4.5px; }
@@ -649,6 +658,11 @@ h1, h2, h3, .btn, .tabs button, .seg button { font-family: var(--font); font-wei
 /* 좁은 가로 화면: 버튼 글자를 조금 줄인다 */
 @media (orientation: landscape) and (max-height: 520px) and (max-width: 720px) {
   #actions .btn { font-size: 11.5px; padding-left: 2px; padding-right: 2px; }
+  /* 좁은 오른쪽 열: 플레이 시간은 시계 그림 없이 숫자만, 단계 표시도 조금 작게 */
+  .play-time i { display: none; }
+  .play-time { font-size: 11px; }
+  #topbar { gap: 4px 5px; }
+  .phase-chip { padding: 2px 6px; }
 }
 /* 아주 낮은 가로 화면 (높이 380px 이하): 더 줄인다 */
 @media (orientation: landscape) and (max-height: 380px) {
