@@ -4,6 +4,7 @@ import { Game, RuleError, handTotal, resumeClock, tickClock, playTime } from './
 import { PLAYER_COLORS } from './constants.js';
 import { chooseAction, respondToTrade } from './ai.js';
 import { RESOURCES } from './constants.js';
+import { secureRandom } from './random.js';
 
 export class RoomError extends Error {
   constructor(message, status = 400) {
@@ -57,7 +58,7 @@ function cleanCards(cards) {
 }
 
 export class Room {
-  constructor(code, { aiDelay = 700, autoAI = true, rng = Math.random } = {}) {
+  constructor(code, { aiDelay = 700, autoAI = true, rng = secureRandom } = {}) {
     this.code = code;
     this.seats = []; // { name, isAI, token, connections }
     this.game = null;

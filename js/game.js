@@ -5,6 +5,7 @@ import {
   EXT_DEV_DECK, EXT_BANK_PER_RESOURCE, EXT_MIN_PLAYERS, MAX_PLAYERS,
 } from './constants.js';
 import { generateBoard, shuffle, topoFor } from './board.js';
+import { secureRandom, randInt, rollDie } from './random.js';
 
 export class RuleError extends Error {}
 
@@ -68,7 +69,7 @@ export function formatCards(cards) {
   return fmtCards(cards);
 }
 
-export function createGameState({ players, rng = Math.random, firstPlayer } = {}) {
+export function createGameState({ players, rng = secureRandom, firstPlayer } = {}) {
   if (!players || players.length < 2 || players.length > MAX_PLAYERS) throw new RuleError(`플레이어는 2~${MAX_PLAYERS}명이어야 합니다.`);
   const n = players.length;
   // 5~6명이면 확장판: 30칸 판, 발전 카드 34장, 은행 자원 24장씩, 특별 건설 단계
@@ -129,7 +130,7 @@ export function createGameState({ players, rng = Math.random, firstPlayer } = {}
 }
 
 export class Game {
-  constructor(state, rng = Math.random) {
+  constructor(state, rng = secureRandom) {
     this.state = state;
     this.rng = rng;
   }
@@ -454,7 +455,7 @@ export class Game {
     const s = this.state;
     this.requirePhase('order');
     const o = s.order;
-    const d = forced ?? [1 + Math.floor(this.rng() * 6), 1 + Math.floor(this.rng() * 6)];
+    const d = forced ?? [rollDie(this.rng), rollDie(this.rng)];
     s.dice = d;
     s.rollId = this.nextEventId();
     o.rollId = s.rollId;
@@ -492,7 +493,7 @@ export class Game {
   doRoll(p, forced) {
     const s = this.state;
     this.requirePhase('roll');
-    const d = forced ?? [1 + Math.floor(this.rng() * 6), 1 + Math.floor(this.rng() * 6)];
+    const d = forced ?? [rollDie(this.rng), rollDie(this.rng)];
     s.dice = d;
     s.rollId = this.nextEventId();
     const sum = d[0] + d[1];
@@ -590,7 +591,7 @@ export class Game {
       const vr = s.players[victim].resources;
       const bag = [];
       for (const r of RESOURCES) for (let i = 0; i < vr[r]; i++) bag.push(r);
-      const r = bag[Math.floor(this.rng() * bag.length)];
+      const r = bag[randInt(this.rng, bag.length)];
       vr[r]--;
       s.players[p].resources[r]++;
       s.lastSteal = { thief: p, victim, resource: r, id: this.nextEventId() };

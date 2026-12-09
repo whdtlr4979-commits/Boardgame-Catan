@@ -1,5 +1,6 @@
 // 보드 위상(헥스·꼭짓점·변)과 무작위 보드 생성
 import { TERRAIN_COUNTS, LETTERED_TOKENS, PORT_TYPES, EXT_TERRAIN_COUNTS, EXT_NUMBER_TOKENS, EXT_PORT_TYPES } from './constants.js';
+import { secureRandom, randInt } from './random.js';
 
 // 논리 좌표 단위 헥스 격자 간격 (뾰족한 꼭대기 헥스)
 export const HEX_DX = 48;
@@ -136,10 +137,10 @@ export function portGeometry(edgeId, topo = TOPO) {
   return { x: Math.round(e.x + (nx / len) * 17), y: Math.round(e.y + (ny / len) * 17), nx: nx / len, ny: ny / len };
 }
 
-export function shuffle(arr, rng = Math.random) {
+export function shuffle(arr, rng = secureRandom) {
   const a = arr.slice();
   for (let i = a.length - 1; i > 0; i--) {
-    const j = Math.floor(rng() * (i + 1));
+    const j = randInt(rng, i + 1);
     [a[i], a[j]] = [a[j], a[i]];
   }
   return a;
@@ -184,7 +185,7 @@ function generateExtBoard(rng) {
   return { layout: 'ext', hexes, ports, robber: terrains.indexOf('desert') };
 }
 
-export function generateBoard(rng = Math.random, layout = 'base') {
+export function generateBoard(rng = secureRandom, layout = 'base') {
   if (layout === 'ext') return generateExtBoard(rng);
   const terrainBag = [];
   for (const [t, n] of Object.entries(TERRAIN_COUNTS)) for (let i = 0; i < n; i++) terrainBag.push(t);
@@ -193,7 +194,7 @@ export function generateBoard(rng = Math.random, layout = 'base') {
   // A부터 알파벳 순서대로 시계 반대 방향 나선을 따라 놓는다 (사막은 건너뜀)
   const terrains = shuffle(terrainBag, rng);
   const numbers = terrains.map(() => null);
-  const corner = CORNER_HEXES[Math.floor(rng() * CORNER_HEXES.length)];
+  const corner = CORNER_HEXES[randInt(rng, CORNER_HEXES.length)];
   let next = 0;
   for (const id of spiralOrder(corner)) {
     if (terrains[id] !== 'desert') numbers[id] = LETTERED_TOKENS[next++];
