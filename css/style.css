@@ -438,12 +438,6 @@ h1, h2, h3, .btn, .tabs button, .seg button { font-family: var(--font); font-wei
 .rec-board .n { font-weight: 700; color: var(--muted); text-align: center; }
 .rec-board .who { font-weight: 700; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rec-board li.me { background: var(--gold-soft); border-radius: 6px; }
-/* 주사위 땅 표시 고르기 */
-.fx-list { display: grid; gap: 6px; margin-top: 6px; }
-.fx-opt { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 8px 12px; border: 1px solid var(--paper-edge); border-radius: 8px; background: var(--paper); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
-.fx-opt b { font-size: 15px; }
-.fx-opt small { font-size: 12.5px; color: var(--muted); }
-.fx-opt.on { background: var(--gold-soft); border-color: var(--gold); box-shadow: inset 0 0 0 1px var(--gold); }
 /* 말 색 고르기 */
 .swatch-btn { border: none; padding: 0; cursor: pointer; position: relative; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.18), 0 0 0 2px var(--paper), 0 0 0 3.5px var(--paper-edge); }
 .swatch-btn:hover, .swatch-btn:focus-visible { box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.18), 0 0 0 2px var(--paper), 0 0 0 3.5px var(--ink); outline: none; }
@@ -840,9 +834,6 @@ h1, h2, h3, .btn, .tabs button, .seg button { font-family: var(--font); font-wei
   .modal-box .response small { font-size: 11px; line-height: 1.3; display: inline-block; }
   .modal-box .start-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .modal-box .start-actions .btn.primary { grid-column: 1 / -1; }
-  /* 주사위 땅 표시: 두 칸으로 */
-  .fx-list { grid-template-columns: 1fr 1fr; }
-  .fx-opt { padding: 5px 10px; }
   /* 전적: 낮은 가로 화면에선 요약과 최근 게임을 옆으로, 순위는 두 줄로 나눠 */
   .modal-box.records { width: min(720px, 100%); }
   .records .rec-name { margin-bottom: 6px; }

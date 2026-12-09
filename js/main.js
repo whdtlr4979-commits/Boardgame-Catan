@@ -49,8 +49,7 @@ const app = {
   discardSent: null,
   sending: false,
   shownGameOver: false,
-  prefs: { speed: 'normal', playerCount: 4, seats: null, rollFx: 'ring' },
-  rollAt: null,
+  prefs: { speed: 'normal', playerCount: 4, seats: null },
   startView: 'home',
 };
 
@@ -436,7 +435,6 @@ function perform(p, action, animated = false) {
     const dice = S().dice;
     (dice ? show.land(dice) : Promise.resolve(show.cancel())).then(() => {
       app.rolling = false;
-      app.rollAt = performance.now(); // 주사위 땅 표시 애니메이션 시작
       afterAction(p, action);
       advance();
     });
@@ -569,7 +567,7 @@ function refresh() {
 
 function boardView() {
   const s = S();
-  const view = { blink: app.blink, showRoll: s.phase !== 'setup' && s.dice, hover: app.selected || app.hover, rollFx: app.prefs.rollFx, rollAt: app.rollAt };
+  const view = { blink: app.blink, showRoll: s.phase !== 'setup' && s.dice, hover: app.selected || app.hover };
   if (!isHumanTurn() || app.modalOpen) return view;
   const p = s.current;
   const g = G();
@@ -1350,39 +1348,6 @@ function showRollStats(back) {
   }, { dismissable: true, autofocus: false });
 }
 
-// ---------- 주사위로 나온 땅 표시 방식 ----------
-const ROLL_FX_CHOICES = [
-  ['ring', '기본', '숫자 둘레에 가는 원'],
-  ['spot', '스포트라이트', '나머지 땅을 잠깐 어둡게 한 뒤 테두리로 남김'],
-  ['outline', '금색 테두리', '땅 테두리를 굵은 금색으로 (처음엔 깜빡임)'],
-  ['token', '숫자 강조', '숫자를 크고 진하게 (처음엔 통통 튐)'],
-  ['ripple', '물결', '숫자에서 물결이 세 번 퍼진 뒤 굵은 원으로 남김'],
-  ['zoom', '확대', '땅이 살짝 커졌다가 제자리로 (두 번 튐)'],
-];
-
-function showRollFxPicker() {
-  openModal((box) => {
-    box.append(h('h2', {}, '주사위 땅 표시'), h('p', { class: 'records-note' }, '고르면 지금 보드에서 바로 보여 줘요.'));
-    const list = h('div', { class: 'fx-list' });
-    for (const [id, name, desc] of ROLL_FX_CHOICES) {
-      list.append(h('button', {
-        type: 'button',
-        class: `fx-opt${(app.prefs.rollFx || 'ring') === id ? ' on' : ''}`,
-        onclick: () => {
-          app.prefs.rollFx = id;
-          savePrefs();
-          closeModal();
-          app.rollAt = performance.now(); // 방금 나온 숫자로 다시 보여 준다
-          if (app.game) renderBoard();
-          if (!S().dice) toast('주사위를 굴리면 보여요.');
-          if (!app.net) advance();
-        },
-      }, h('b', {}, name), h('small', {}, desc)));
-    }
-    box.append(list, h('div', { class: 'modal-actions' }, h('button', { class: 'btn', onclick: showMenu }, '뒤로')));
-  }, { dismissable: true, autofocus: false });
-}
-
 // ---------- 전적 (구글 시트) ----------
 // 게임이 끝나면 한 번 저장한다: 혼자 하기는 이 기기, 온라인은 방장 브라우저만 보낸다 (저장소가 같은 게임은 한 번만 받는다)
 const recorded = new Map(); // 게임 ID → 'saving' | 'saved' | 오류 메시지
@@ -1619,7 +1584,6 @@ function showMenu() {
       h('div', { class: 'start-actions' },
         h('button', { class: 'btn primary', onclick: () => { closeModal(); advance(); } }, '계속하기'),
         ...takeovers,
-        h('button', { class: 'btn', onclick: () => showRollFxPicker() }, '주사위 땅 표시'),
         h('button', { class: 'btn', onclick: () => showRollStats(showMenu) }, '주사위 기록'),
         // 전체 화면 켜기·끄기 (게임을 시작할 때 저절로 켜지만, 다른 앱에 다녀오며 풀렸거나 끄고 싶을 때)
         canFullscreen() ? h('button', { class: 'btn', onclick: () => {
@@ -1917,7 +1881,6 @@ async function handleView(view) {
     }
     await show.land(view.state.dice);
     app.rolling = false;
-    app.rollAt = performance.now();
   }
   applyView(view);
 }
