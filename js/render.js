@@ -19,7 +19,8 @@ const easeOut = (t) => 1 - (1 - t) ** 3;
 //  outline: 땅 테두리를 굵은 금색으로 (처음엔 깜빡임)
 //  token:   숫자 토큰을 남색 바탕 + 흰 숫자로 크게 (처음엔 통통 튐)
 //  ripple:  숫자에서 물결이 세 번 퍼진 뒤 굵은 원으로 남는다
-export const ROLL_FX = ['ring', 'spot', 'outline', 'token', 'ripple'];
+//  zoom:    땅이 그림자와 함께 살짝 커졌다가 제자리로 줄어든다 (두 번) → 가는 원으로 남는다
+export const ROLL_FX = ['ring', 'spot', 'outline', 'token', 'ripple', 'zoom'];
 
 export class BoardRenderer {
   constructor(canvas) {
@@ -242,6 +243,38 @@ export class BoardRenderer {
           continue;
         }
         drawHotToken(ctx, h.x, h.y + 1.5, sum, pop);
+      }
+    } else if (fx === 'zoom') {
+      // 0.45초 만에 1.3배 → 0.45초에 제자리, 한 번 더 작게(1.15배) 튄다
+      const bump = (u, peak) => (u <= 0 || u >= 1 ? 0 : Math.sin(Math.PI * u) ** 1.5 * peak);
+      const grow = bump(t / 0.9, 0.3) + bump((t - 0.95) / 0.7, 0.15);
+      animating = t < 1.7;
+      for (const h of hit) {
+        if (state.board.robber === h.id) {
+          blockedMark(h);
+          continue;
+        }
+        if (grow > 0.001) {
+          const s = 1 + grow;
+          ctx.save();
+          ctx.translate(h.x, h.y);
+          ctx.scale(s, s);
+          ctx.translate(-h.x, -h.y);
+          // 그림자 + 흰 테두리를 깐 뒤, 캐시해 둔 보드 그림에서 그 땅만 오려 크게 그린다
+          ctx.shadowColor = 'rgba(34,48,58,0.35)';
+          ctx.shadowBlur = 6 * this.k;
+          ctx.shadowOffsetY = 2 * this.k;
+          hexPath(ctx, h.x, h.y, 1.0);
+          ctx.fillStyle = '#ffffff';
+          ctx.fill();
+          ctx.shadowColor = 'transparent';
+          hexPath(ctx, h.x, h.y, 0.955);
+          ctx.clip();
+          ctx.drawImage(this.base, -OX, -OY, LOGICAL_W, LOGICAL_H);
+          ctx.restore();
+        } else {
+          ring(h, INK, 1.8);
+        }
       }
     } else if (fx === 'ripple') {
       // 0.6초 간격으로 물결 세 개가 퍼진다
