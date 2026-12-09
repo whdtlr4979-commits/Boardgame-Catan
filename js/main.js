@@ -11,7 +11,7 @@ import { h, $ } from './dom.js';
 import { RULES_HTML } from './rules.js';
 import { dieEl, startRoll } from './dice.js';
 import { p2pSupported, createRoom, joinRoom, OnlineSession, stopHosting } from './net.js';
-import { enterFullscreen, exitFullscreen } from './fullscreen.js';
+import { canFullscreen, enterFullscreen, exitFullscreen } from './fullscreen.js';
 
 const SAVE_KEY = 'pixel-catan-save-v1';
 const PREF_KEY = 'pixel-catan-prefs-v1';
@@ -678,7 +678,8 @@ function renderHand() {
   for (const r of RESOURCES) {
     const n = pl.resources[r];
     const got = app.prevHand && n > app.prevHand[r];
-    row.append(h('div', { class: `rcard${n === 0 ? ' zero' : ''}${got ? ' gain' : ''}`, title: RESOURCE_NAMES[r], 'data-res': r },
+    // 새로 받은 카드는 금색 테두리가 잠깐 반짝인다 ('got': 플레이어 칸의 +1 칩(.gain)과 다른 클래스)
+    row.append(h('div', { class: `rcard${n === 0 ? ' zero' : ''}${got ? ' got' : ''}`, title: RESOURCE_NAMES[r], 'data-res': r },
       resIcon(r, 28), h('span', { class: 'n' }, n), h('span', { class: 'nm' }, RESOURCE_NAMES[r])));
   }
   el.append(row);
@@ -1354,6 +1355,13 @@ function showMenu() {
         h('button', { class: 'btn primary', onclick: () => { closeModal(); advance(); } }, '계속하기'),
         ...takeovers,
         h('button', { class: 'btn', onclick: () => showRollStats(showMenu) }, '주사위 기록'),
+        // 전체 화면 켜기·끄기 (게임을 시작할 때 저절로 켜지만, 다른 앱에 다녀오며 풀렸거나 끄고 싶을 때)
+        canFullscreen() ? h('button', { class: 'btn', onclick: () => {
+          closeModal();
+          if (document.fullscreenElement) exitFullscreen();
+          else enterFullscreen();
+          if (!app.net) advance();
+        } }, document.fullscreenElement ? '전체 화면 끄기' : '전체 화면으로') : null,
         h('button', { class: 'btn', onclick: showCostTable }, '건설 비용'),
         h('button', { class: 'btn', onclick: () => showRules(showMenu) }, '게임 규칙'),
         h('button', { class: 'btn danger', onclick: () => {
