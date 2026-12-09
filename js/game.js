@@ -13,6 +13,25 @@ const total = (hand) => (hand.hidden !== undefined ? hand.hidden : RESOURCES.red
 const fmtCards = (cards) =>
   RESOURCES.filter((r) => cards[r] > 0).map((r) => `${RESOURCE_NAMES[r]} ${cards[r]}`).join(', ');
 
+// 받침에 따라 조사 고르기 (이름: 이/가, 숫자: 으로/로)
+function josa(word, withBatchim, without) {
+  const last = String(word).trim().slice(-1);
+  // 숫자로 끝나면 읽는 소리로 (0 영, 1 일, 3 삼, 6 육, 7 칠, 8 팔은 받침이 있다)
+  if (/[0-9]/.test(last)) return word + ('013678'.includes(last) ? withBatchim : without);
+  const code = last.charCodeAt(0) - 0xac00;
+  if (code < 0 || code > 11171) return `${word}${withBatchim}(${without})`;
+  return word + (code % 28 ? withBatchim : without);
+}
+// 주사위 합 2~12를 읽을 때 받침이 있고 ㄹ이 아니면 '으로' (삼·육·십)
+const numRo = (n) => `${n}${[3, 6, 10].includes(n) ? '으로' : '로'}`;
+
+// 초기 배치 순서: 선부터 한 바퀴, 마지막 사람부터 거꾸로 한 바퀴
+export function snakeOrder(n, first) {
+  const order = [];
+  for (let i = 0; i < n; i++) order.push((first + i) % n);
+  return order.concat(order.slice().reverse());
+}
+
 export function newGameId() {
   const bytes = globalThis.crypto.getRandomValues(new Uint8Array(9));
   return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
@@ -49,10 +68,12 @@ export function formatCards(cards) {
 export function createGameState({ players, rng = Math.random, firstPlayer } = {}) {
   if (!players || players.length < 2 || players.length > 4) throw new RuleError('플레이어는 2~4명이어야 합니다.');
   const n = players.length;
-  const first = firstPlayer ?? Math.floor(rng() * n);
-  const order = [];
-  for (let i = 0; i < n; i++) order.push((first + i) % n);
-  const setupOrder = order.concat(order.slice().reverse());
+  // 선(먼저 시작할 사람)은 게임을 시작할 때 모두 주사위를 굴려 정한다 (가장 큰 수, 같으면 그 사람들끼리 다시).
+  // firstPlayer를 주면(테스트 등) 굴리지 않고 바로 초기 배치부터 시작한다.
+  const decided = firstPlayer !== undefined && firstPlayer !== null;
+  const first = decided ? firstPlayer : null;
+  const setupOrder = decided ? snakeOrder(n, first) : [];
+  const everyone = players.map((_, i) => i);
 
   const devDeck = [];
   for (const [type, count] of Object.entries(DEV_DECK)) for (let i = 0; i < count; i++) devDeck.push(type);
@@ -79,8 +100,10 @@ export function createGameState({ players, rng = Math.random, firstPlayer } = {}
     devDeck: shuffle(devDeck, rng),
     turn: 0,
     firstPlayer: first,
-    current: setupOrder[0],
-    phase: 'setup',
+    current: decided ? setupOrder[0] : 0,
+    phase: decided ? 'setup' : 'order',
+    // 선 정하기: round 몇 번째 굴림, contenders 아직 겨루는 사람, pending 이번에 굴릴 차례, rolls 나온 합
+    order: decided ? null : { round: 1, contenders: everyone, pending: everyone.slice(), rolls: {}, winner: null, rollId: null },
     setup: { order: setupOrder, index: 0, step: 'settlement', lastSettlement: null },
     dice: null,
     pendingDiscards: {},
@@ -341,6 +364,7 @@ export class Game {
       placeSettlement: () => this.doSetupSettlement(p, action.vertex),
       placeRoad: () => this.doSetupRoad(p, action.edge),
       rollDice: () => this.doRoll(p, action.dice),
+      rollOrder: () => this.doRollOrder(p, action.dice),
       moveRobber: () => this.doMoveRobber(p, action.hex, action.victim),
       buildRoad: () => this.doBuildRoad(p, action.edge),
       buildSettlement: () => this.doBuildSettlement(p, action.vertex),
@@ -402,6 +426,46 @@ export class Game {
     } else {
       s.current = s.setup.order[s.setup.index];
     }
+  }
+
+  // 선 정하기: 차례대로 주사위 두 개를 굴려 가장 큰 사람이 선. 같으면 그 사람들만 다시 굴린다.
+  doRollOrder(p, forced) {
+    const s = this.state;
+    this.requirePhase('order');
+    const o = s.order;
+    const d = forced ?? [1 + Math.floor(this.rng() * 6), 1 + Math.floor(this.rng() * 6)];
+    s.dice = d;
+    s.rollId = this.nextEventId();
+    o.rollId = s.rollId;
+    s.lastProduction = null;
+    const sum = d[0] + d[1];
+    o.rolls[p] = sum;
+    o.pending.shift();
+    this.log(`${s.players[p].name}: 선 정하기 ${d[0]} + ${d[1]} = ${sum}`, p);
+    if (o.pending.length) {
+      s.current = o.pending[0];
+      return;
+    }
+    const best = Math.max(...o.contenders.map((c) => o.rolls[c]));
+    const top = o.contenders.filter((c) => o.rolls[c] === best);
+    if (top.length > 1) {
+      // 동점: 그 사람들만 다시 굴린다
+      o.round++;
+      o.contenders = top;
+      o.pending = top.slice();
+      for (const c of top) delete o.rolls[c];
+      this.log(`동점(${best})! ${top.map((c) => s.players[c].name).join(', ')} 다시 굴립니다.`);
+      s.current = top[0];
+      return;
+    }
+    const first = top[0];
+    o.winner = first;
+    s.firstPlayer = first;
+    s.setup.order = snakeOrder(s.players.length, first);
+    s.setup.index = 0;
+    s.current = s.setup.order[0];
+    s.phase = 'setup';
+    this.log(`${josa(s.players[first].name, '이', '가')} ${numRo(best)} 선! ${s.players[first].name}부터 시작합니다.`, first);
   }
 
   doRoll(p, forced) {

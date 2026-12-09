@@ -68,6 +68,47 @@ function setupGame(seed = 1) {
   return game;
 }
 
+test('선 정하기: 모두 주사위를 굴려 가장 큰 사람이 선, 동점이면 그 사람들만 다시 굴린다', () => {
+  const game = Game.create({ players: players(4), rng: seeded(11) });
+  const s = game.state;
+  assert.equal(s.phase, 'order');
+  assert.equal(s.current, 0);
+  assert.throws(() => game.act(1, { type: 'rollOrder' }), RuleError); // 차례대로
+  assert.throws(() => game.act(0, { type: 'placeSettlement', vertex: 0 }), RuleError);
+  game.act(0, { type: 'rollOrder', dice: [3, 4] }); // 7
+  game.act(1, { type: 'rollOrder', dice: [5, 6] }); // 11
+  game.act(2, { type: 'rollOrder', dice: [2, 2] }); // 4
+  assert.equal(s.current, 3);
+  game.act(3, { type: 'rollOrder', dice: [6, 5] }); // 11 → 1과 3 동점
+  assert.equal(s.phase, 'order');
+  assert.equal(s.order.round, 2);
+  assert.deepEqual(s.order.contenders, [1, 3]);
+  assert.equal(s.current, 1);
+  assert.equal(s.order.rolls[0], 7); // 떨어진 사람 결과는 남는다
+  game.act(1, { type: 'rollOrder', dice: [1, 2] });
+  game.act(3, { type: 'rollOrder', dice: [4, 4] });
+  assert.equal(s.phase, 'setup');
+  assert.equal(s.firstPlayer, 3);
+  assert.equal(s.order.winner, 3);
+  assert.deepEqual(s.setup.order, [3, 0, 1, 2, 2, 1, 0, 3]);
+  assert.equal(s.current, 3);
+  // 선 정하기 굴림은 주사위 기록에 세지 않는다
+  assert.equal(s.rollCounts.reduce((a, b) => a + b, 0), 0);
+});
+
+test('선 정하기: 컴퓨터끼리도 끝까지 정해진다', () => {
+  for (let seed = 1; seed <= 20; seed++) {
+    const game = Game.create({ players: players(3).map((p) => ({ ...p, isAI: true })), rng: seeded(seed) });
+    while (game.state.phase === 'order') game.act(game.state.current, chooseAction(game, game.state.current));
+    const s = game.state;
+    assert.equal(s.phase, 'setup');
+    // 마지막으로 겨룬 사람들 중 가장 큰 수 (동점 다시 굴림에서는 그 사람들끼리만 비교)
+    const best = Math.max(...s.order.contenders.map((c) => s.order.rolls[c]));
+    assert.equal(s.order.rolls[s.firstPlayer], best);
+    assert.equal(s.current, s.firstPlayer);
+  }
+});
+
 test('초기 배치: 거리 규칙과 스네이크 순서, 두 번째 개척지 자원', () => {
   const game = setupGame();
   const s = game.state;

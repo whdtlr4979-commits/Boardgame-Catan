@@ -337,10 +337,12 @@ function advance() {
   const cur = s.current;
   if (s.players[cur].isAI) {
     refresh();
-    const base = s.phase === 'setup' ? 450 : s.phase === 'roll' ? 600 : 650;
+    const base = s.phase === 'setup' ? 450 : s.phase === 'roll' || s.phase === 'order' ? 600 : 650;
     schedule(aiStep, aiDelay(base));
     return;
   }
+  // 선 정하기는 가릴 손패가 없으니 가림막 없이 바로 넘긴다
+  if (s.phase === 'order' && humans().length > 1) app.viewer = cur;
   ensureViewer(cur, () => {
     setHumanMode();
     refresh();
@@ -391,7 +393,8 @@ function aiStep() {
 
 function perform(p, action, animated = false) {
   if (!action) return;
-  if (action.type === 'rollDice' && !animated) {
+  const isRoll = action.type === 'rollDice' || action.type === 'rollOrder';
+  if (isRoll && !animated) {
     if (app.rolling || app.sending) return;
     app.rolling = true;
     app.rollShow = startRoll({ speed: rollSpeed() });
@@ -429,7 +432,7 @@ function perform(p, action, animated = false) {
   }
   app.prevHand = before;
   // 주사위는 가운데에서 결과를 보여 준 뒤 화면을 갱신한다
-  if (action.type === 'rollDice' && app.rollShow) {
+  if (isRoll && app.rollShow) {
     const show = app.rollShow;
     app.rollShow = null;
     const dice = S().dice;
@@ -453,6 +456,7 @@ function afterAction(p, action) {
   const s = S();
   const v = app.viewer;
   if (action.type === 'rollDice' && s.dice && s.dice[0] + s.dice[1] === 7) toast('7! 도둑이 나타났습니다!');
+  if (action.type === 'rollOrder' && s.order?.winner !== null && s.order?.winner !== undefined) toast(`${josa(s.players[s.order.winner].name, '이', '가')} 선이에요!`);
   if (action.type === 'moveRobber' && s.lastSteal) {
     const { thief, victim, resource } = s.lastSteal;
     if (thief === v && victim !== undefined) toast(`${s.players[victim].name}에게서 ${josa(RESOURCE_NAMES[resource], '을', '를')} 빼앗았습니다!`);
@@ -469,7 +473,10 @@ function afterAction(p, action) {
 // ---------- 카드를 잃었을 때 안내 창 ----------
 // 받침에 맞는 조사 (한글이 아니면 '이(가)'처럼 둘 다)
 function josa(word, withBatchim, without) {
-  const code = String(word).trim().slice(-1).charCodeAt(0) - 0xac00;
+  const last = String(word).trim().slice(-1);
+  // 숫자로 끝나면 읽는 소리로 (0 영, 1 일, 3 삼, 6 육, 7 칠, 8 팔은 받침이 있다)
+  if (/[0-9]/.test(last)) return word + ('013678'.includes(last) ? withBatchim : without);
+  const code = last.charCodeAt(0) - 0xac00;
   if (code < 0 || code > 11171) return `${word}${withBatchim}(${without})`;
   return word + (code % 28 ? withBatchim : without);
 }
@@ -590,6 +597,7 @@ function phaseLabel(s) {
   switch (s.phase) {
     case 'setup':
       return `초기 배치 ${s.setup.index >= s.players.length ? 2 : 1}/2 · ${s.setup.step === 'settlement' ? '개척지' : '도로'}`;
+    case 'order': return s.order.round > 1 ? '선 정하기 (다시)' : '선 정하기';
     case 'roll': return '주사위 굴리기';
     case 'discard': return `카드 버리기 (${Object.keys(s.pendingDiscards).length}명)`;
     case 'robber': return '도둑 옮기기';
@@ -711,7 +719,10 @@ function renderPlayers() {
     const lr = s.longestRoad.holder === i;
     const la = s.largestArmy.holder === i;
     let status = '';
-    if (s.pendingDiscards?.[i]) status = `카드 ${s.pendingDiscards[i]}장 버리는 중`;
+    if (s.phase === 'order') {
+      const o = s.order;
+      status = o.rolls[i] !== undefined ? `주사위 ${o.rolls[i]}` : !o.contenders.includes(i) ? '' : i === s.current ? '굴리는 중…' : '굴릴 차례 기다림';
+    } else if (s.pendingDiscards?.[i]) status = `카드 ${s.pendingDiscards[i]}장 버리는 중`;
     else if (current) status = pl.isAI ? `${phaseLabel(s)} · 생각 중` : phaseLabel(s);
     else if (s.winner === i) status = '승리!';
     const gains = app.gainChips?.[i];
@@ -722,6 +733,7 @@ function renderPlayers() {
         h('span', { class: 'nm' }, pl.name),
         app.viewer === i && (app.net || humans().length > 1) ? h('span', { class: 'tag me' }, '나') : null,
         pl.isAI ? h('span', { class: 'tag' }, 'AI') : null,
+        s.firstPlayer === i ? h('span', { class: 'tag first', title: '먼저 시작한 사람 (선)' }, '선') : null,
         app.net && !pl.isAI && app.room?.seats[i]?.online === false ? h('span', { class: 'tag off' }, '접속 끊김') : null,
         h('span', { class: 'vp', title: '승리 점수' }, showHidden ? `${pub}+${all - pub}` : `${pub}`, h('small', {}, `/${WIN_POINTS}`))),
       h('div', { class: 'vpbar', title: `${pub} / ${WIN_POINTS}점` },
@@ -824,6 +836,11 @@ function renderActions() {
     el.append(actionButton('결과 보기', { cls: 'primary wide', onclick: showGameOver }));
     return;
   }
+  if (s.phase === 'order' && isHumanTurn() && !app.rolling) {
+    const p = s.current;
+    el.append(actionButton(s.order.round > 1 ? '다시 굴리기' : '주사위 굴려 선 정하기', { cls: 'primary wide full', icon: iconURL('dice'), onclick: () => perform(p, { type: 'rollOrder' }) }));
+    return;
+  }
   if (!isHumanTurn() || !['roll', 'main'].includes(s.phase) || app.rolling) {
     const cur = s.players[s.current];
     const msg = app.rolling ? '주사위 굴리는 중…' : cur.isAI ? `${cur.name}이(가) 생각 중…` : app.net && s.current !== app.viewer ? `${cur.name}의 차례를 기다리는 중…` : '';
@@ -876,6 +893,13 @@ function renderPrompt() {
   const s = S();
   if (s.phase === 'gameOver') {
     el.textContent = `${s.players[s.winner].name}님이 승리했습니다!`;
+    return;
+  }
+  if (s.phase === 'order') {
+    const o = s.order;
+    el.textContent = o.round > 1
+      ? `동점! ${o.contenders.map((c) => s.players[c].name).join(', ')} 다시 굴려요`
+      : '모두 주사위를 굴려 가장 큰 수가 먼저 시작해요';
     return;
   }
   if (!isHumanTurn()) {
@@ -1639,7 +1663,7 @@ function instantAction(action) {
 function sendOnline(action) {
   if (app.sending) return;
   app.sending = true;
-  if (action.type === 'rollDice') app.justRolled = true;
+  if (action.type === 'rollDice' || action.type === 'rollOrder') app.justRolled = true;
   app.net.act(action)
     .catch((err) => {
       app.justRolled = false;
@@ -1922,7 +1946,8 @@ function onlineEvents(prev, s) {
   if (s.rollId !== app.seen.roll) {
     app.seen.roll = s.rollId;
     app.justRolled = false;
-    if (s.dice && s.dice[0] + s.dice[1] === 7) toast('7! 도둑이 나타났습니다!');
+    if (s.dice && s.dice[0] + s.dice[1] === 7 && s.rollId !== s.order?.rollId) toast('7! 도둑이 나타났습니다!');
+    if (s.order?.rollId === s.rollId && s.order.winner !== null) toast(`${josa(s.players[s.order.winner].name, '이', '가')} 선이에요!`);
   }
   if (s.lastSteal && s.lastSteal.id !== app.seen.steal) {
     app.seen.steal = s.lastSteal.id;

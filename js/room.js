@@ -37,7 +37,7 @@ export function newRoomCode() {
 
 // 클라이언트가 직접 보낼 수 있는 엔진 행동
 const CLIENT_ACTIONS = new Set([
-  'placeSettlement', 'placeRoad', 'rollDice', 'discard', 'moveRobber', 'buildRoad', 'buildSettlement',
+  'rollOrder', 'placeSettlement', 'placeRoad', 'rollDice', 'discard', 'moveRobber', 'buildRoad', 'buildSettlement',
   'buildCity', 'buyDevCard', 'playDev', 'bankTrade', 'endRoadBuilding', 'endTurn',
 ]);
 
