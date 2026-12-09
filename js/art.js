@@ -20,7 +20,7 @@ const RES_TERRAIN = { wood: 'forest', brick: 'hills', wool: 'pasture', grain: 'f
 const SEA = '#a9c4d4';
 const GLYPH = 'rgba(34,48,58,0.55)';
 
-function hexPath(ctx, cx, cy, scale) {
+export function hexPath(ctx, cx, cy, scale) {
   ctx.beginPath();
   CORNER_OFFSETS.forEach(([dx, dy], i) => (i ? ctx.lineTo(cx + dx * scale, cy + dy * scale) : ctx.moveTo(cx + dx * scale, cy + dy * scale)));
   ctx.closePath();
@@ -103,6 +103,33 @@ function drawToken(ctx, x, y, n) {
     ctx.arc(x + (i - (pips - 1) / 2) * 1.6, y + 5, 0.6, 0, Math.PI * 2);
     ctx.fill();
   }
+}
+
+// 방금 나온 숫자 토큰을 진하게 (남색 바탕 + 흰 숫자, scale배 크기)
+export function drawHotToken(ctx, x, y, n, scale = 1) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(scale, scale);
+  ctx.beginPath();
+  ctx.arc(0, 0, 10.4, 0, Math.PI * 2);
+  ctx.fillStyle = INK;
+  ctx.fill();
+  ctx.lineWidth = 1.2;
+  ctx.strokeStyle = PAPER;
+  ctx.stroke();
+  const red = n === 6 || n === 8;
+  ctx.fillStyle = red ? '#ffb4a6' : PAPER;
+  ctx.font = `700 ${red ? 10.4 : 9.8}px ${FONT}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(String(n), 0, -1.3);
+  const pips = PIPS[n];
+  for (let i = 0; i < pips; i++) {
+    ctx.beginPath();
+    ctx.arc((i - (pips - 1) / 2) * 1.7, 5.4, 0.7, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
 }
 
 function portSpot(edgeId) {

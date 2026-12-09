@@ -265,3 +265,30 @@ test('플레이 시간: 게임을 시작하면 방장 시계로 재고, 모두�
   assert.ok(room.view(1).playMs >= 90_000);
   assert.ok(s.clock.ms >= 90_000);
 });
+
+test('말 색: 들어오는 순서대로 빈 색을 받고, 대기실에서 겹치지 않게 바꿀 수 있으며, 게임과 저장에 그대로 쓰인다', () => {
+  const room = new Room('COLR', { autoAI: false });
+  const a = room.join('철수');
+  const b = room.join('영희');
+  room.lobby(a.token, 'addAI');
+  assert.deepEqual(room.view(0).seats.map((s) => s.color), [0, 1, 2]);
+  // 손님도 자기 색은 바꿀 수 있다 (방장만 할 수 있는 다른 일과 달리)
+  room.lobby(b.token, 'color', { color: 6 });
+  assert.equal(room.view(1).seats[1].color, 6);
+  assert.throws(() => room.lobby(a.token, 'color', { color: 6 }), /다른 사람/);
+  assert.throws(() => room.lobby(a.token, 'color', { color: 99 }), /없는 색/);
+  room.lobby(a.token, 'color', { color: 7 });
+  const saved = Room.fromJSON(JSON.parse(JSON.stringify(room)), { autoAI: false });
+  assert.deepEqual(saved.view(0).seats.map((s) => s.color), [7, 6, 2]);
+  room.lobby(a.token, 'start');
+  assert.deepEqual(room.game.state.players.map((p) => p.color), [7, 6, 2]);
+  assert.throws(() => room.lobby(b.token, 'color', { color: 3 }), /이미 시작/);
+  // 나간 자리의 색은 다음 사람이 쓸 수 있다
+  const r2 = new Room('COL2', { autoAI: false });
+  const h = r2.join('방장');
+  const g = r2.join('손님');
+  r2.lobby(h.token, 'remove', { seat: 1 });
+  r2.join('새 손님');
+  assert.deepEqual(r2.view(0).seats.map((s) => s.color), [0, 1]);
+  assert.ok(g);
+});
