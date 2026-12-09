@@ -268,6 +268,7 @@ export function chooseAction(game, p) {
   const s = game.state;
   const pl = s.players[p];
 
+  if (s.phase === 'order') return { type: 'rollOrder' };
   if (s.phase === 'setup') {
     if (s.setup.step === 'settlement') return { type: 'placeSettlement', vertex: bestSettlement(game, p) };
     return { type: 'placeRoad', edge: bestRoadEdge(game, p) };
