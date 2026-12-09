@@ -2,7 +2,8 @@
 import {
   RESOURCES, RESOURCE_NAMES, COSTS, DEV_NAMES, DEV_DESCRIPTIONS, PLAYER_COLORS, WIN_POINTS, PIECE_LIMITS,
 } from './constants.js';
-import { Game, RuleError, handTotal, resumeClock, tickClock, playTime } from './game.js';
+import { Game, RuleError, handTotal, resumeClock, tickClock, playTime, newGameId } from './game.js';
+import { recordsEnabled, sendRecord, fetchStats, fetchLeaderboard } from './records.js';
 import { chooseAction, respondToTrade } from './ai.js';
 import { BoardRenderer, LOGICAL_W, LOGICAL_H } from './render.js';
 import { TOPO } from './board.js';
@@ -169,7 +170,7 @@ function drawLogo() {
 }
 
 function defaultSeats() {
-  return DEFAULT_NAMES.map((name, i) => ({ name, isAI: i !== 0 }));
+  return DEFAULT_NAMES.map((name, i) => ({ name: i === 0 && app.prefs.onlineName ? app.prefs.onlineName : name, isAI: i !== 0 }));
 }
 
 function renderSeats() {
@@ -177,6 +178,8 @@ function renderSeats() {
   list.replaceChildren();
   const seats = app.prefs.seats || defaultSeats();
   app.prefs.seats = seats;
+  // 닉네임을 정해 두었으면 첫 자리의 '나'를 닉네임으로 (전적에 그 이름으로 남는다)
+  if (seats[0].name === DEFAULT_NAMES[0] && app.prefs.onlineName) seats[0].name = app.prefs.onlineName;
   for (let i = 0; i < app.prefs.playerCount; i++) {
     const seat = seats[i];
     const input = h('input', { type: 'text', value: seat.name, maxlength: 8, 'aria-label': `플레이어 ${i + 1} 이름` });
@@ -270,6 +273,7 @@ function advance() {
   if (s.phase === 'gameOver') {
     refresh();
     showGameOver();
+    recordGame();
     return;
   }
   if (s.phase === 'discard') {
@@ -1226,6 +1230,7 @@ function showGameOver() {
   openModal((box) => {
     box.append(h('h2', {}, `${s.players[s.winner].name} 승리!`),
       h('p', {}, `${WIN_POINTS}점을 먼저 달성했습니다. · 플레이 시간 ${formatPlayTime(currentPlayMs())}`));
+    const status = recordsEnabled() ? h('p', { class: 'record-status', 'aria-live': 'polite' }) : null;
     const list = h('ol', { class: 'score-list' });
     for (const i of order) {
       const pl = s.players[i];
@@ -1233,7 +1238,7 @@ function showGameOver() {
       const extras = [s.longestRoad.holder === i ? '최장 교역로' : null, s.largestArmy.holder === i ? '최강 기사단' : null, vpCards ? `점수 카드 ${vpCards}` : null].filter(Boolean);
       list.append(h('li', {}, h('span', { class: 'swatch', style: { background: color(i).main } }), h('span', {}, pl.name, extras.length ? h('small', {}, ` (${extras.join(', ')})`) : null), h('span', { class: 'sc' }, `${g.victoryPoints(i)}점`)));
     }
-    box.append(list, h('div', { class: 'modal-actions' },
+    box.append(list, status, h('div', { class: 'modal-actions' },
       h('button', { class: 'btn', onclick: closeModal }, '보드 보기'),
       h('button', { class: 'btn primary', onclick: () => {
         closeModal();
@@ -1245,6 +1250,7 @@ function showGameOver() {
         showStart();
       } }, '새 게임')));
   }, { name: 'gameOver' });
+  paintRecordStatus();
 }
 
 // 주사위 기록: 이번 게임에서 합 2~12가 몇 번 나왔는지 (막대) 와 확률상 예상 횟수 (가는 선)
@@ -1293,6 +1299,151 @@ function showRollStats(back) {
     if (total) describe(counts.indexOf(Math.max(...counts)));
     else info.textContent = '막대를 누르면 그 숫자가 몇 번 나왔는지 보여 줘요.';
   }, { dismissable: true, autofocus: false });
+}
+
+// ---------- 전적 (구글 시트) ----------
+// 게임이 끝나면 한 번 저장한다: 혼자 하기는 이 기기, 온라인은 방장 브라우저만 보낸다 (저장소가 같은 게임은 한 번만 받는다)
+const recorded = new Map(); // 게임 ID → 'saving' | 'saved' | 오류 메시지
+
+function buildRecord(s, g) {
+  const pts = s.players.map((_, i) => g.victoryPoints(i));
+  return {
+    id: s.id,
+    mode: app.net ? 'online' : 'local',
+    room: app.net ? app.room?.code ?? app.net.code : null,
+    playMs: Math.round(currentPlayMs()),
+    turns: s.turn,
+    seats: s.players.map((pl, i) => ({
+      name: pl.name,
+      isAI: pl.isAI,
+      points: pts[i],
+      // 승자는 1등, 나머지는 점수 순 (같은 점수는 같은 순위)
+      rank: i === s.winner ? 1 : 2 + s.players.filter((_, k) => k !== s.winner && k !== i && pts[k] > pts[i]).length,
+      longestRoad: s.longestRoad.holder === i,
+      largestArmy: s.largestArmy.holder === i,
+    })),
+  };
+}
+
+function recordStatusText() {
+  if (!recordsEnabled()) return '';
+  const s = S();
+  const st = recorded.get(s.id);
+  if (app.net && !app.net.room) return '방장 브라우저가 이 게임을 전적에 저장해요.';
+  if (st === 'saving') return '전적에 저장하는 중…';
+  if (st === 'saved') return '전적에 저장했어요. 처음 화면의 [전적]에서 볼 수 있어요.';
+  if (st) return `전적을 저장하지 못했어요: ${st}`;
+  return '';
+}
+
+function paintRecordStatus() {
+  const el = document.querySelector('#modal .record-status');
+  if (!el) return;
+  const s = S();
+  const st = recorded.get(s.id);
+  el.replaceChildren(recordStatusText());
+  if (st && st !== 'saving' && st !== 'saved') el.append(' ', h('button', { class: 'btn small', onclick: () => recordGame(true) }, '다시 시도'));
+}
+
+function recordGame(retry = false) {
+  if (!recordsEnabled() || !app.game) return;
+  const s = S();
+  if (s.phase !== 'gameOver') return;
+  if (app.net && !app.net.room) return paintRecordStatus(); // 참가자는 보내지 않는다
+  if (!s.id) s.id = newGameId(); // 기록 번호가 없던 예전 게임
+  const st = recorded.get(s.id);
+  if (st === 'saving' || st === 'saved' || (st && !retry)) return paintRecordStatus();
+  if (!s.players.some((pl) => !pl.isAI)) return; // 컴퓨터끼리 한 게임은 저장하지 않는다
+  recorded.set(s.id, 'saving');
+  paintRecordStatus();
+  sendRecord(buildRecord(s, G()))
+    .then(() => recorded.set(s.id, 'saved'))
+    .catch((err) => recorded.set(s.id, err.message || '알 수 없는 오류'))
+    .finally(() => paintRecordStatus());
+}
+
+const fmtDate = (iso) => {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? '' : `${d.getMonth() + 1}/${d.getDate()}`;
+};
+const fmtDuration = (sec) => {
+  const m = Math.round(sec / 60);
+  return m >= 60 ? `${Math.floor(m / 60)}시간 ${m % 60}분` : `${m}분`;
+};
+
+function showRecords(tab = 'me') {
+  openModal((box) => {
+    box.classList.add('records');
+    const tabs = h('div', { class: 'tabs' },
+      h('button', { type: 'button', class: tab === 'me' ? 'on' : '', onclick: () => showRecords('me') }, '내 전적'),
+      h('button', { type: 'button', class: tab === 'board' ? 'on' : '', onclick: () => showRecords('board') }, '순위'));
+    const body = h('div', { class: 'records-body' });
+    box.append(h('h2', {}, '전적'), tabs, body,
+      h('div', { class: 'modal-actions' }, h('button', { class: 'btn', onclick: closeModal }, '닫기')));
+    if (tab === 'me') renderMyRecords(body);
+    else renderLeaderboard(body);
+  }, { dismissable: true, autofocus: false });
+}
+
+function renderMyRecords(body) {
+  const input = h('input', { type: 'text', maxlength: 10, value: app.prefs.onlineName || (app.prefs.seats?.[0]?.name !== DEFAULT_NAMES[0] ? app.prefs.seats?.[0]?.name || '' : ''), placeholder: '닉네임', 'aria-label': '닉네임', enterkeyhint: 'search', autocomplete: 'nickname' });
+  const out = h('div', { class: 'records-out' });
+  const look = async () => {
+    const name = input.value.trim();
+    if (!name) {
+      out.replaceChildren(h('p', { class: 'records-note' }, '닉네임을 입력하고 [보기]를 누르세요. 온라인 대전의 이름, 이 기기 게임의 첫 자리 이름으로 쓰여요.'));
+      return;
+    }
+    app.prefs.onlineName = name;
+    savePrefs();
+    out.replaceChildren(h('p', { class: 'records-note' }, '불러오는 중…'));
+    try {
+      const st = await fetchStats(name);
+      if (!out.isConnected) return;
+      if (!st.games) {
+        out.replaceChildren(h('p', { class: 'records-note' }, `${name}의 기록이 아직 없어요. 게임을 끝까지 하면 저절로 저장돼요.`));
+        return;
+      }
+      const tile = (v, label) => h('div', { class: 'rec-tile' }, h('b', {}, v), h('small', {}, label));
+      out.replaceChildren(
+        h('div', { class: 'rec-tiles' },
+          tile(`${st.games}`, '게임'),
+          tile(`${st.wins}승`, `승률 ${Math.round((st.wins / st.games) * 100)}%`),
+          tile(`${st.avgPoints}`, '평균 점수'),
+          tile(st.playSec >= 3600 ? `${(st.playSec / 3600).toFixed(1)}시간` : `${Math.round(st.playSec / 60)}분`, '총 플레이')),
+        h('div', { class: 'rec-recent' },
+          h('div', { class: 'rec-title' }, '최근 게임'),
+          h('ol', {}, st.recent.map((r) => h('li', { class: r.rank === 1 ? 'win' : '' },
+            h('span', { class: 'd' }, fmtDate(r.date)),
+            h('span', { class: 'r' }, r.rank === 1 ? '승리' : `${r.rank}등`),
+            h('span', { class: 'p' }, `${r.points}점`),
+            h('span', { class: 'm' }, `${r.players}명 · ${fmtDuration(r.playSec)}`))))));
+    } catch (err) {
+      if (out.isConnected) out.replaceChildren(h('p', { class: 'records-note error' }, err.message));
+    }
+  };
+  input.addEventListener('keydown', (e) => e.key === 'Enter' && look());
+  body.append(h('div', { class: 'join-row rec-name' }, input, h('button', { class: 'btn primary', onclick: look }, '보기')), out);
+  look();
+}
+
+async function renderLeaderboard(body) {
+  body.append(h('p', { class: 'records-note' }, '불러오는 중…'));
+  try {
+    const list = await fetchLeaderboard();
+    if (!body.isConnected) return;
+    if (!list.length) {
+      body.replaceChildren(h('p', { class: 'records-note' }, '아직 저장된 게임이 없어요.'));
+      return;
+    }
+    const me = app.prefs.onlineName;
+    body.replaceChildren(h('ol', { class: 'rec-board' },
+      h('li', { class: 'head', 'aria-hidden': 'true' }, h('span', {}, ''), h('span', {}, '닉네임'), h('span', {}, '승'), h('span', {}, '게임'), h('span', {}, '승률')),
+      list.map((r, i) => h('li', { class: r.name === me ? 'me' : '' },
+        h('span', { class: 'n' }, `${i + 1}`), h('span', { class: 'who' }, r.name), h('span', {}, `${r.wins}`), h('span', {}, `${r.games}`), h('span', {}, `${r.rate}%`)))));
+  } catch (err) {
+    if (body.isConnected) body.replaceChildren(h('p', { class: 'records-note error' }, err.message));
+  }
 }
 
 function showCostTable() {
@@ -1761,6 +1912,7 @@ function onlineAdvance() {
       app.shownGameOver = true;
       showGameOver();
     }
+    recordGame();
     return;
   }
 
@@ -2062,6 +2214,8 @@ function init() {
     continueGame();
   });
   $('#btn-rules').addEventListener('click', () => showRules());
+  $('#btn-records').classList.toggle('hidden', !recordsEnabled());
+  $('#btn-records').addEventListener('click', () => showRecords());
   $('#btn-menu').addEventListener('click', showMenu);
   // 위쪽 주사위를 누르면 주사위 기록
   const diceEl = $('#dice');
