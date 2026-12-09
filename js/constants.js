@@ -94,4 +94,9 @@ export const PLAYER_COLORS = [
   { id: 'blue', name: '파랑', main: '#3c74e0', light: '#7cacf8', dark: '#203c98' },
   { id: 'orange', name: '주황', main: '#f08c20', light: '#fcc060', dark: '#a85410' },
   { id: 'white', name: '하양', main: '#ece8e0', light: '#ffffff', dark: '#9c98a8' },
+  // 고를 수 있는 색 (한 게임에 최대 4명이라 서로 다른 색을 고른다)
+  { id: 'purple', name: '보라', main: '#a855c8', light: '#d39ae6', dark: '#6c2e88' },
+  { id: 'teal', name: '청록', main: '#14a39a', light: '#6fd6cf', dark: '#0b6660' },
+  { id: 'pink', name: '분홍', main: '#f590c0', light: '#fcc4de', dark: '#b8507e' },
+  { id: 'black', name: '검정', main: '#3a3f47', light: '#6c727c', dark: '#1c1f24' },
 ];

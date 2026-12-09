@@ -1,6 +1,7 @@
 // 온라인 방: 대기실, 방장 권한 게임 진행, 플레이어 간 교역 제안, AI 진행, 비밀 정보 가리기
 // P2P 모드에서는 방장의 브라우저가 이 방을 돌리고, 다른 플레이어에게는 각자 볼 수 있는 화면만 보낸다.
 import { Game, RuleError, handTotal, resumeClock, tickClock, playTime } from './game.js';
+import { PLAYER_COLORS } from './constants.js';
 import { chooseAction, respondToTrade } from './ai.js';
 import { RESOURCES } from './constants.js';
 
@@ -82,7 +83,7 @@ export class Room {
     return {
       format: SAVE_FORMAT,
       code: this.code,
-      seats: this.seats.map(({ name, isAI, token }) => ({ name, isAI, token })),
+      seats: this.seats.map(({ name, isAI, token, color }) => ({ name, isAI, token, color })),
       state: this.game ? this.game.state : null,
       trade: this.trade,
       version: this.version,
@@ -96,7 +97,7 @@ export class Room {
   static fromJSON(data, opts = {}) {
     if (data?.format !== SAVE_FORMAT) throw new Error('알 수 없는 저장 형식입니다.');
     const room = new Room(data.code, opts);
-    room.seats = data.seats.map((s) => ({ name: s.name, isAI: s.isAI, token: s.token, connections: 0 }));
+    room.seats = data.seats.map((s, i) => ({ name: s.name, isAI: s.isAI, token: s.token, connections: 0, color: s.color ?? i }));
     room.game = data.state ? new Game(data.state, room.rng) : null;
     // 방장이 방을 다시 열면 닫혀 있던 동안은 빼고 이어서 잰다
     if (room.game) resumeClock(room.game.state);
@@ -123,7 +124,7 @@ export class Room {
     if (this.started) throw new RoomError('이미 시작한 게임입니다.', 409);
     if (this.seats.length >= MAX_PLAYERS) throw new RoomError('방이 가득 찼습니다.', 409);
     const token = this.newToken();
-    this.seats.push({ name: cleanName(name, `플레이어 ${this.seats.length + 1}`), isAI: false, token, connections: 0 });
+    this.seats.push({ name: cleanName(name, `플레이어 ${this.seats.length + 1}`), isAI: false, token, connections: 0, color: this.freeColor() });
     this.changed();
     return { token, seat: this.seats.length - 1 };
   }
@@ -140,8 +141,27 @@ export class Room {
     return i;
   }
 
+  // 아직 아무도 쓰지 않는 첫 색
+  freeColor() {
+    const used = new Set(this.seats.map((s) => s.color));
+    return PLAYER_COLORS.findIndex((_, i) => !used.has(i));
+  }
+
+  // 대기실에서 자기 말 색 고르기 (다른 사람이 쓰는 색은 안 된다)
+  setColor(token, color) {
+    const seat = this.seatOf(token);
+    if (this.started) throw new RoomError('이미 시작한 게임입니다.', 409);
+    const c = Number(color);
+    if (!Number.isInteger(c) || c < 0 || c >= PLAYER_COLORS.length) throw new RoomError('없는 색입니다.');
+    if (this.seats.some((s, i) => i !== seat && s.color === c)) throw new RoomError('다른 사람이 고른 색입니다.');
+    this.seats[seat].color = c;
+    this.changed();
+    return null;
+  }
+
   lobby(token, op, data = {}) {
     if (op === 'leave') return this.leave(token);
+    if (op === 'color') return this.setColor(token, data.color);
     this.requireHost(token);
     if (op === 'takeover') return this.takeover(data.seat);
     if (this.started) throw new RoomError('이미 시작한 게임입니다.', 409);
@@ -149,7 +169,7 @@ export class Room {
       if (this.seats.length >= MAX_PLAYERS) throw new RoomError('방이 가득 찼습니다.');
       const used = new Set(this.seats.map((s) => s.name));
       const name = AI_NAMES.find((n) => !used.has(n)) ?? `컴퓨터 ${this.seats.length + 1}`;
-      this.seats.push({ name, isAI: true, token: null, connections: 0 });
+      this.seats.push({ name, isAI: true, token: null, connections: 0, color: this.freeColor() });
     } else if (op === 'remove') {
       const i = Number(data.seat);
       if (!Number.isInteger(i) || i <= 0 || i >= this.seats.length) throw new RoomError('내보낼 수 없는 자리입니다.');
@@ -157,7 +177,7 @@ export class Room {
     } else if (op === 'start') {
       if (this.seats.length < MIN_PLAYERS) throw new RoomError(`${MIN_PLAYERS}명 이상이어야 시작할 수 있습니다. 컴퓨터를 추가해 보세요.`);
       this.game = Game.create({
-        players: this.seats.map((s, i) => ({ name: s.name, isAI: s.isAI, color: i })),
+        players: this.seats.map((s, i) => ({ name: s.name, isAI: s.isAI, color: s.color ?? i })),
         rng: this.rng,
       });
       resumeClock(this.game.state);
@@ -393,7 +413,7 @@ export class Room {
       you: seat,
       host: 0,
       closed: !!this.closed,
-      seats: this.seats.map((s) => ({ name: s.name, isAI: s.isAI, online: s.isAI || s.connections > 0 })),
+      seats: this.seats.map((s, i) => ({ name: s.name, isAI: s.isAI, online: s.isAI || s.connections > 0, color: s.color ?? i })),
       started: this.started,
       trade: this.trade,
       chat: this.chat.slice(),

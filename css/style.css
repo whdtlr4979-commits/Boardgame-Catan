@@ -438,6 +438,16 @@ h1, h2, h3, .btn, .tabs button, .seg button { font-family: var(--font); font-wei
 .rec-board .n { font-weight: 700; color: var(--muted); text-align: center; }
 .rec-board .who { font-weight: 700; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rec-board li.me { background: var(--gold-soft); border-radius: 6px; }
+/* 말 색 고르기 */
+.swatch-btn { border: none; padding: 0; cursor: pointer; position: relative; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.18), 0 0 0 2px var(--paper), 0 0 0 3.5px var(--paper-edge); }
+.swatch-btn:hover, .swatch-btn:focus-visible { box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.18), 0 0 0 2px var(--paper), 0 0 0 3.5px var(--ink); outline: none; }
+.color-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 6px 0 4px; }
+.color-opt { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 8px 4px 6px; border: 1px solid var(--paper-edge); border-radius: 10px; background: var(--paper); color: var(--ink); font: inherit; cursor: pointer; min-width: 0; }
+.color-opt i { width: 30px; height: 30px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.2); }
+.color-opt b { font-size: 13px; }
+.color-opt small { font-size: 10.5px; color: var(--muted); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.color-opt.on { border-color: var(--gold); background: var(--gold-soft); box-shadow: inset 0 0 0 1px var(--gold); }
+.color-opt:disabled { opacity: 0.45; cursor: not-allowed; }
 .curtain-name { font-weight: 700; font-size: 28px; text-align: center; margin: 12px 0; }
 
 #toast {

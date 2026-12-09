@@ -170,7 +170,27 @@ function drawLogo() {
 }
 
 function defaultSeats() {
-  return DEFAULT_NAMES.map((name, i) => ({ name: i === 0 && app.prefs.onlineName ? app.prefs.onlineName : name, isAI: i !== 0 }));
+  return DEFAULT_NAMES.map((name, i) => ({ name: i === 0 && app.prefs.onlineName ? app.prefs.onlineName : name, isAI: i !== 0, color: i }));
+}
+
+// 말 색 고르기 창: taken = 다른 자리가 쓰는 색 → 그 자리 이름. swap이면 고른 색을 쓰던 자리와 맞바꾼다
+function showColorPicker({ title, current, taken, swap = false, onPick, back }) {
+  openModal((box) => {
+    box.append(h('h2', {}, title));
+    const grid = h('div', { class: 'color-grid' });
+    PLAYER_COLORS.forEach((c, i) => {
+      const owner = taken.get(i);
+      grid.append(h('button', {
+        type: 'button',
+        class: `color-opt${i === current ? ' on' : ''}`,
+        disabled: !!owner && !swap,
+        'aria-label': `${c.name}${owner ? ` (${owner})` : ''}`,
+        onclick: () => onPick(i),
+      }, h('i', { style: { background: c.main } }), h('b', {}, c.name), owner ? h('small', {}, owner) : null));
+    });
+    box.append(grid, swap ? h('p', { class: 'records-note' }, '다른 자리가 쓰는 색을 고르면 서로 바꿔요.') : null,
+      h('div', { class: 'modal-actions' }, h('button', { class: 'btn', onclick: back || closeModal }, '닫기')));
+  }, { dismissable: true, autofocus: false });
 }
 
 function renderSeats() {
@@ -194,8 +214,29 @@ function renderSeats() {
       seat.isAI = sel.value === 'ai';
       savePrefs();
     });
-    list.append(h('div', { class: 'seat' },
-      h('span', { class: 'swatch', style: { background: PLAYER_COLORS[i].main } }), input, sel));
+    seat.color ??= i;
+    const pick = h('button', {
+      type: 'button',
+      class: 'swatch swatch-btn',
+      style: { background: PLAYER_COLORS[seat.color].main },
+      title: `말 색: ${PLAYER_COLORS[seat.color].name} (눌러서 바꾸기)`,
+      'aria-label': `플레이어 ${i + 1} 말 색 ${PLAYER_COLORS[seat.color].name}, 바꾸기`,
+      onclick: () => showColorPicker({
+        title: `${seat.name || `플레이어 ${i + 1}`}의 말 색`,
+        current: seat.color,
+        swap: true,
+        taken: new Map(seats.slice(0, app.prefs.playerCount).map((s, k) => [s.color ?? k, k === i ? null : s.name || `플레이어 ${k + 1}`]).filter(([, n]) => n)),
+        onPick: (c) => {
+          const other = seats.slice(0, app.prefs.playerCount).find((s, k) => k !== i && (s.color ?? k) === c);
+          if (other) other.color = seat.color;
+          seat.color = c;
+          savePrefs();
+          closeModal();
+          renderSeats();
+        },
+      }),
+    });
+    list.append(h('div', { class: 'seat' }, pick, input, sel));
   }
   document.querySelectorAll('#player-count button').forEach((b) => b.classList.toggle('on', Number(b.dataset.n) === app.prefs.playerCount));
 }
@@ -222,8 +263,14 @@ function startNewGame() {
   const seats = app.prefs.seats.slice(0, app.prefs.playerCount).map((s, i) => ({
     name: (s.name || '').trim() || DEFAULT_NAMES[i],
     isAI: s.isAI,
-    color: i,
+    color: s.color ?? i,
   }));
+  // 인원을 줄였다 늘리며 색이 겹쳤으면 겹친 자리는 빈 색으로
+  const used = new Set();
+  for (const s of seats) {
+    if (used.has(s.color)) s.color = PLAYER_COLORS.findIndex((_, c) => !used.has(c) && !seats.some((o) => o.color === c));
+    used.add(s.color);
+  }
   app.game = Game.create({ players: seats });
   app.viewer = null;
   resumeClock(app.game.state);
@@ -1747,7 +1794,7 @@ function updateChatBadges() {
 
 function chatColor(seat) {
   const pl = app.game?.state?.players?.[seat];
-  return (pl ? PLAYER_COLORS[pl.color] : PLAYER_COLORS[seat])?.main ?? '#999';
+  return (pl ? PLAYER_COLORS[pl.color] : PLAYER_COLORS[app.room?.seats?.[seat]?.color ?? seat])?.main ?? '#999';
 }
 
 function renderChatLog() {
@@ -2012,8 +2059,29 @@ function renderLobby() {
       list.append(h('li', { class: 'empty' }, h('span', { class: 'swatch', style: { background: 'transparent', borderStyle: 'dashed' } }), h('span', { class: 'who' }, '빈 자리')));
       continue;
     }
+    const c = PLAYER_COLORS[seat.color ?? i];
+    // 내 자리 색은 눌러서 바꾼다
+    const sw = i === room.you
+      ? h('button', {
+        type: 'button',
+        class: 'swatch swatch-btn',
+        style: { background: c.main },
+        title: `말 색: ${c.name} (눌러서 바꾸기)`,
+        'aria-label': `내 말 색 ${c.name}, 바꾸기`,
+        onclick: () => showColorPicker({
+          title: '내 말 색',
+          current: seat.color ?? i,
+          taken: new Map(room.seats.map((s, k) => [s.color ?? k, k === i ? null : s.name]).filter(([, n]) => n)),
+          onPick: (col) => {
+            closeModal();
+            app.net.lobby('color', { color: col }).catch((err) => toast(err.message));
+          },
+          back: () => { closeModal(); renderLobby(); },
+        }),
+      })
+      : h('span', { class: 'swatch', style: { background: c.main }, title: c.name });
     list.append(h('li', {},
-      h('span', { class: 'swatch', style: { background: PLAYER_COLORS[i].main } }),
+      sw,
       h('span', { class: `online-dot${seat.online ? ' on' : ''}`, title: seat.online ? '접속 중' : '접속 끊김' }),
       h('span', { class: 'who' }, seat.name),
       i === 0 ? h('span', { class: 'tag' }, '방장') : null,
