@@ -13,6 +13,11 @@ const total = (hand) => (hand.hidden !== undefined ? hand.hidden : RESOURCES.red
 const fmtCards = (cards) =>
   RESOURCES.filter((r) => cards[r] > 0).map((r) => `${RESOURCE_NAMES[r]} ${cards[r]}`).join(', ');
 
+export function newGameId() {
+  const bytes = globalThis.crypto.getRandomValues(new Uint8Array(9));
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
 // ---------- 플레이 시간 ----------
 // clock.ms: 지금까지 쌓인 시간, clock.since: 지금 재고 있는 구간의 시작 (멈춰 있으면 null).
 // 게임이 열려 있는 동안만 센다: 다시 열 때(resumeClock)는 닫혀 있던 시간을 빼고 이어서 잰다.
@@ -54,6 +59,8 @@ export function createGameState({ players, rng = Math.random, firstPlayer } = {}
 
   return {
     version: 1,
+    // 전적 저장에 쓰는 게임 고유 번호 (같은 게임을 두 번 저장하지 않게)
+    id: newGameId(),
     board: generateBoard(rng),
     players: players.map((p, i) => ({
       name: p.name,
