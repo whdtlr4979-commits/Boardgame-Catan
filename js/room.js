@@ -14,7 +14,7 @@ export class RoomError extends Error {
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 const MIN_PLAYERS = 3;
-const MAX_PLAYERS = 4;
+const MAX_PLAYERS = 6;
 const AI_NAMES = ['컴퓨터 A', '컴퓨터 B', '컴퓨터 C', '컴퓨터 D'];
 export const CODE_RE = /^[A-Z]{4}$/;
 const SAVE_FORMAT = 1;
@@ -38,7 +38,7 @@ export function newRoomCode() {
 // 클라이언트가 직접 보낼 수 있는 엔진 행동
 const CLIENT_ACTIONS = new Set([
   'rollOrder', 'placeSettlement', 'placeRoad', 'rollDice', 'discard', 'moveRobber', 'buildRoad', 'buildSettlement',
-  'buildCity', 'buyDevCard', 'playDev', 'bankTrade', 'endRoadBuilding', 'endTurn',
+  'buildCity', 'buyDevCard', 'playDev', 'bankTrade', 'endRoadBuilding', 'endTurn', 'endSpecialBuild',
 ]);
 
 function cleanName(name, fallback) {
@@ -324,6 +324,7 @@ export class Room {
     } catch (err) {
       this.game.state = snapshot;
       if (this.game.state.phase === 'main' && this.game.state.current === p) this.game.act(p, { type: 'endTurn' });
+      else if (this.game.state.phase === 'specialBuild' && this.game.state.current === p) this.game.act(p, { type: 'endSpecialBuild' });
       else throw err;
     }
     this.trade = null;

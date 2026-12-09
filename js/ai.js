@@ -1,6 +1,5 @@
 // 컴퓨터 플레이어: 휴리스틱으로 다음 행동을 고른다.
 import { RESOURCES, COSTS, PIPS, TERRAIN_RESOURCE } from './constants.js';
-import { TOPO } from './board.js';
 import { handTotal } from './game.js';
 
 const RESOURCE_WEIGHT = { wood: 1.0, brick: 1.0, wool: 0.85, grain: 1.0, ore: 1.0 };
@@ -15,7 +14,7 @@ export function vertexScore(game, v, p) {
   const s = game.state;
   let score = 0;
   const produced = new Set();
-  for (const h of TOPO.vertices[v].hexes) {
+  for (const h of game.T.vertices[v].hexes) {
     const r = TERRAIN_RESOURCE[s.board.hexes[h].terrain];
     if (!r) continue;
     const pips = hexPips(game, h) * (s.board.robber === h ? 0.4 : 1);
@@ -27,7 +26,7 @@ export function vertexScore(game, v, p) {
   if (p !== undefined) {
     for (const [ov, b] of Object.entries(s.buildings)) {
       if (b.player !== p) continue;
-      for (const h of TOPO.vertices[ov].hexes) {
+      for (const h of game.T.vertices[ov].hexes) {
         const r = TERRAIN_RESOURCE[s.board.hexes[h].terrain];
         if (r) owned.add(r);
       }
@@ -44,7 +43,7 @@ export function vertexScore(game, v, p) {
 }
 
 function production(game, v) {
-  return TOPO.vertices[v].hexes.reduce((s, h) => s + hexPips(game, h), 0);
+  return game.T.vertices[v].hexes.reduce((s, h) => s + hexPips(game, h), 0);
 }
 
 function missingFor(hand, cost) {
@@ -83,9 +82,9 @@ function bestRoadEdge(game, p) {
   let bestScore = -Infinity;
   for (const e of edges) {
     let score = 0;
-    for (const v of TOPO.edges[e].v) {
+    for (const v of game.T.edges[e].v) {
       if (game.isVertexFreeForSettlement(v)) score = Math.max(score, vertexScore(game, v, p));
-      for (const n of TOPO.vertices[v].neighbors) {
+      for (const n of game.T.vertices[v].neighbors) {
         if (game.isVertexFreeForSettlement(n)) score = Math.max(score, vertexScore(game, n, p) * 0.7);
       }
     }
@@ -134,7 +133,7 @@ export function chooseRobberMove(game, p) {
   for (const h of game.legalRobberHexes()) {
     let score = 0;
     let mine = false;
-    for (const v of TOPO.hexes[h].vertices) {
+    for (const v of game.T.hexes[h].vertices) {
       const b = s.buildings[v];
       if (!b) continue;
       if (b.player === p) mine = true;
@@ -230,7 +229,7 @@ function chooseDevPlay(game, p) {
   const pl = s.players[p];
 
   if (playable.includes('knight')) {
-    const robberHex = TOPO.hexes[s.board.robber];
+    const robberHex = game.T.hexes[s.board.robber];
     const blocked = robberHex.vertices.some((v) => s.buildings[v]?.player === p);
     const others = Math.max(0, ...s.players.map((o, i) => (i === p ? 0 : o.knights)));
     const armyRace = pl.knights + 1 >= 3 && pl.knights + 1 > others && s.largestArmy.holder !== p;
@@ -264,6 +263,28 @@ function chooseDevPlay(game, p) {
   return null;
 }
 
+// 특별 건설 단계 (5~6인): 교역 없이, 지금 가진 자원으로 지을 수 있는 것만
+function chooseSpecialBuild(game, p) {
+  const s = game.state;
+  if (game.canAfford(p, COSTS.city)) {
+    const cities = game.legalCityVertices(p);
+    if (cities.length) return { type: 'buildCity', vertex: cities.reduce((a, b) => (production(game, b) > production(game, a) ? b : a)) };
+  }
+  if (game.canAfford(p, COSTS.settlement)) {
+    const v = bestSettlement(game, p);
+    if (v !== null) return { type: 'buildSettlement', vertex: v };
+  }
+  // 7에 대비해 손패가 많을 때만 도로·카드에 쓴다
+  if (handTotal(s.players[p].resources) > 7) {
+    if (game.canAfford(p, COSTS.devCard) && s.devDeck.length > 0) return { type: 'buyDevCard' };
+    if (game.canAfford(p, COSTS.road)) {
+      const e = bestRoadEdge(game, p);
+      if (e !== null) return { type: 'buildRoad', edge: e };
+    }
+  }
+  return { type: 'endSpecialBuild' };
+}
+
 export function chooseAction(game, p) {
   const s = game.state;
   const pl = s.players[p];
@@ -284,6 +305,7 @@ export function chooseAction(game, p) {
     if (dev && dev.card === 'knight') return dev;
     return { type: 'rollDice' };
   }
+  if (s.phase === 'specialBuild') return chooseSpecialBuild(game, p);
   if (s.phase !== 'main') return null;
 
   const dev = chooseDevPlay(game, p);

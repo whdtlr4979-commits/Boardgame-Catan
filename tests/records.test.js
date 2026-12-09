@@ -50,3 +50,11 @@ test('전적 저장소: 잘못된 기록은 받지 않고, 수식 같은 이름�
   assert.equal(gas.rows('참가')[1][1].startsWith("'="), true);
   assert.equal(gas.post({ action: 'nope' }).ok, false);
 });
+
+test('전적 저장소: 5~6인 게임도 저장한다', () => {
+  const gas = loadAppsScript();
+  const six = ['가', '나', '다', '라', '마', '바'].map((n, i) => seat(n, 10 - i, i + 1));
+  assert.equal(gas.post(game('game6666', six)).ok, true);
+  assert.equal(gas.rows('참가').length, 7);
+  assert.equal(gas.post(game('game7777', [...six, seat('사', 1, 6)])).ok, false); // 7명은 안 됨
+});

@@ -1,5 +1,5 @@
 // 보드 위상(헥스·꼭짓점·변)과 무작위 보드 생성
-import { TERRAIN_COUNTS, LETTERED_TOKENS, PORT_TYPES } from './constants.js';
+import { TERRAIN_COUNTS, LETTERED_TOKENS, PORT_TYPES, EXT_TERRAIN_COUNTS, EXT_NUMBER_TOKENS, EXT_PORT_TYPES } from './constants.js';
 
 // 논리 좌표 단위 헥스 격자 간격 (뾰족한 꼭대기 헥스)
 export const HEX_DX = 48;
@@ -28,7 +28,7 @@ export function axialRing(radius) {
   return out;
 }
 
-function buildTopology() {
+function buildTopology(cells) {
   const hexes = [];
   const vertices = [];
   const edges = [];
@@ -63,8 +63,7 @@ function buildTopology() {
     return id;
   };
 
-  for (const [q, r] of axialRing(2)) {
-    const { x, y } = hexCenter(q, r);
+  for (const { q, r, x, y } of cells) {
     const id = hexes.length;
     const hv = CORNER_OFFSETS.map(([ox, oy]) => vertexAt(x + ox, y + oy));
     const he = hv.map((v, i) => edgeBetween(v, hv[(i + 1) % 6]));
@@ -73,12 +72,9 @@ function buildTopology() {
     hexes.push({ id, q, r, x, y, vertices: hv, edges: he, neighbors: [] });
   }
 
-  const hexByAxial = new Map(hexes.map((h) => [`${h.q},${h.r}`, h.id]));
+  // 이웃 헥스: 중심 사이 거리가 한 칸 (옆 48, 비스듬히 약 48.4)
   for (const h of hexes) {
-    for (const [dq, dr] of AXIAL_DIRS) {
-      const n = hexByAxial.get(`${h.q + dq},${h.r + dr}`);
-      if (n !== undefined) h.neighbors.push(n);
-    }
+    for (const o of hexes) if (o !== h && Math.hypot(o.x - h.x, o.y - h.y) < HEX_DX * 1.05) h.neighbors.push(o.id);
   }
 
   // 해안 변(인접 육지 헥스가 1개)을 중심 기준 각도순으로 정렬
@@ -90,14 +86,50 @@ function buildTopology() {
   return { hexes, vertices, edges, coastEdges };
 }
 
-export const TOPO = buildTopology();
+// 판 모양
+//  base: 3~4인 기본판, 가운데에서 두 바퀴 (19칸)
+//  ext:  5~6인 확장판, 위에서부터 3-4-5-6-5-4-3칸 (30칸)
+function baseCells() {
+  return axialRing(2).map(([q, r]) => ({ q, r, ...hexCenter(q, r) }));
+}
+function extCells() {
+  const cells = [];
+  [3, 4, 5, 6, 5, 4, 3].forEach((len, i) => {
+    const r = i - 3;
+    for (let k = 0; k < len; k++) cells.push({ q: null, r, x: HEX_DX * (k - (len - 1) / 2), y: HEX_DY * r });
+  });
+  return cells;
+}
+
+export const TOPO = buildTopology(baseCells());
+const EXT_TOPO = buildTopology(extCells());
 
 // 해안 30개 변 중 항구 9개가 놓일 위치 (간격 3,4,3,3,4,3,3,4,3)
 export const PORT_SLOTS = [0, 3, 7, 10, 13, 17, 20, 23, 27];
 
-export function portGeometry(edgeId) {
-  const e = TOPO.edges[edgeId];
-  const h = TOPO.hexes[e.hexes[0]];
+// 판마다 다른 값: 위상, 항구 자리, 바다 틀(가로 반지름 w, 위아래 평평한 변 h), 화면 논리 크기
+export const LAYOUTS = {
+  base: { topo: TOPO, portSlots: PORT_SLOTS, frame: { w: 148, h: 128 }, size: { w: 304, h: 272 } },
+  ext: { topo: EXT_TOPO, portSlots: spreadSlots(EXT_TOPO.coastEdges.length, 11), frame: { w: 184, h: 170 }, size: { w: 376, h: 352 } },
+};
+
+export function layoutOf(board) {
+  return LAYOUTS[board?.layout] || LAYOUTS.base;
+}
+export function topoFor(board) {
+  return layoutOf(board).topo;
+}
+
+// 해안 변 n개에 항구 k개를 고르게 (이웃한 두 항구가 꼭짓점을 같이 쓰지 않게 최소 2칸 띄운다)
+function spreadSlots(n, k) {
+  const slots = [];
+  for (let i = 0; i < k; i++) slots.push(Math.round((i * n) / k));
+  return slots;
+}
+
+export function portGeometry(edgeId, topo = TOPO) {
+  const e = topo.edges[edgeId];
+  const h = topo.hexes[e.hexes[0]];
   const nx = e.x - h.x;
   const ny = e.y - h.y;
   const len = Math.hypot(nx, ny);
@@ -128,7 +160,32 @@ export function spiralOrder(cornerId) {
   return [...ring(2), ...ring(1), ...ring(0)].map((h) => h.id);
 }
 
-export function generateBoard(rng = Math.random) {
+// 5~6인 확장판: 지형과 숫자 토큰을 섞어 놓는다 (사막 2곳은 비우고, 6·8은 서로 붙지 않게)
+function generateExtBoard(rng) {
+  const topo = EXT_TOPO;
+  const bag = [];
+  for (const [t, n] of Object.entries(EXT_TERRAIN_COUNTS)) for (let i = 0; i < n; i++) bag.push(t);
+  const isRed = (n) => n === 6 || n === 8;
+  let terrains;
+  let numbers;
+  for (let attempt = 0; attempt < 2000; attempt++) {
+    terrains = shuffle(bag, rng);
+    const tokens = shuffle(EXT_NUMBER_TOKENS, rng);
+    numbers = terrains.map((t) => (t === 'desert' ? null : tokens.pop()));
+    const clash = topo.hexes.some((h) => isRed(numbers[h.id]) && h.neighbors.some((n) => isRed(numbers[n])));
+    if (!clash) break;
+  }
+  const portTypes = shuffle(EXT_PORT_TYPES, rng);
+  const ports = LAYOUTS.ext.portSlots.map((slot, i) => {
+    const edge = topo.coastEdges[slot];
+    return { type: portTypes[i], edge, vertices: topo.edges[edge].v.slice() };
+  });
+  const hexes = terrains.map((terrain, i) => ({ terrain, number: numbers[i] }));
+  return { layout: 'ext', hexes, ports, robber: terrains.indexOf('desert') };
+}
+
+export function generateBoard(rng = Math.random, layout = 'base') {
+  if (layout === 'ext') return generateExtBoard(rng);
   const terrainBag = [];
   for (const [t, n] of Object.entries(TERRAIN_COUNTS)) for (let i = 0; i < n; i++) terrainBag.push(t);
 
@@ -150,5 +207,5 @@ export function generateBoard(rng = Math.random) {
 
   const hexes = terrains.map((terrain, i) => ({ terrain, number: numbers[i] }));
   const robber = terrains.indexOf('desert');
-  return { hexes, ports, robber };
+  return { layout: 'base', hexes, ports, robber };
 }

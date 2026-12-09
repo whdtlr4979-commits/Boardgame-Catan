@@ -1,5 +1,5 @@
 // 그림: 평평한 지형 타일과 기호 하나씩, 흰 숫자 토큰·항구, 색 실루엣 말, 아이콘 (모두 캔버스 벡터)
-import { TOPO, CORNER_OFFSETS } from './board.js';
+import { CORNER_OFFSETS, layoutOf } from './board.js';
 import { PIPS } from './constants.js';
 
 export const INK = '#22303a';
@@ -105,22 +105,22 @@ function drawToken(ctx, x, y, n) {
   }
 }
 
-function portSpot(edgeId) {
-  const e = TOPO.edges[edgeId];
-  const h = TOPO.hexes[e.hexes[0]];
+function portSpot(topo, edgeId) {
+  const e = topo.edges[edgeId];
+  const h = topo.hexes[e.hexes[0]];
   const nx = e.x - h.x;
   const ny = e.y - h.y;
   const len = Math.hypot(nx, ny);
   return { x: e.x + (nx / len) * 14, y: e.y + (ny / len) * 14 };
 }
 
-function drawPort(ctx, port) {
-  const g = portSpot(port.edge);
+function drawPort(ctx, topo, port) {
+  const g = portSpot(topo, port.edge);
   ctx.strokeStyle = INK;
   ctx.lineWidth = 0.7;
   ctx.lineCap = 'round';
   for (const v of port.vertices) {
-    const vv = TOPO.vertices[v];
+    const vv = topo.vertices[v];
     ctx.beginPath();
     ctx.moveTo(g.x + (vv.x - g.x) * 0.38, g.y + (vv.y - g.y) * 0.38);
     ctx.lineTo(vv.x + (g.x - vv.x) * 0.12, vv.y + (g.y - vv.y) * 0.12);
@@ -148,24 +148,27 @@ function drawPort(ctx, port) {
 
 // 정적 보드: 평평한 바다 → 흰 틈 → 지형 → 기호 → 숫자
 export function drawBoardBase(ctx, board) {
+  // 판 모양(기본판·5~6인 확장판)에 맞는 위상과 바다 틀
+  const { topo, frame } = layoutOf(board);
+  // 바다: 좌우가 뾰족하고 위아래가 평평한 육각형 (가로 반지름 w, 위아래 변 높이 h)
+  const top = frame.w - frame.h / Math.sqrt(3);
   ctx.beginPath();
-  for (let i = 0; i < 6; i++) {
-    const a = (i * Math.PI) / 3;
-    const x = Math.cos(a) * 148;
-    const y = Math.sin(a) * 148;
-    if (i) ctx.lineTo(x, y);
-    else ctx.moveTo(x, y);
-  }
+  ctx.moveTo(frame.w, 0);
+  ctx.lineTo(top, frame.h);
+  ctx.lineTo(-top, frame.h);
+  ctx.lineTo(-frame.w, 0);
+  ctx.lineTo(-top, -frame.h);
+  ctx.lineTo(top, -frame.h);
   ctx.closePath();
   ctx.fillStyle = SEA;
   ctx.fill();
-  for (const port of board.ports) drawPort(ctx, port);
+  for (const port of board.ports) drawPort(ctx, topo, port);
   ctx.fillStyle = PAPER;
-  for (const h of TOPO.hexes) {
+  for (const h of topo.hexes) {
     hexPath(ctx, h.x, h.y, 1.03);
     ctx.fill();
   }
-  for (const h of TOPO.hexes) {
+  for (const h of topo.hexes) {
     const { terrain, number } = board.hexes[h.id];
     hexPath(ctx, h.x, h.y, 0.955);
     ctx.fillStyle = TERRAIN[terrain];

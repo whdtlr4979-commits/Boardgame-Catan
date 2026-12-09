@@ -2,8 +2,9 @@
 import {
   RESOURCES, RESOURCE_NAMES, TERRAIN_RESOURCE, COSTS, PIECE_LIMITS, BANK_PER_RESOURCE,
   DEV_DECK, DEV_NAMES, WIN_POINTS, LONGEST_ROAD_MIN, LARGEST_ARMY_MIN,
+  EXT_DEV_DECK, EXT_BANK_PER_RESOURCE, EXT_MIN_PLAYERS, MAX_PLAYERS,
 } from './constants.js';
-import { TOPO, generateBoard, shuffle } from './board.js';
+import { generateBoard, shuffle, topoFor } from './board.js';
 
 export class RuleError extends Error {}
 
@@ -18,6 +19,8 @@ function josa(word, withBatchim, without) {
   const last = String(word).trim().slice(-1);
   // 숫자로 끝나면 읽는 소리로 (0 영, 1 일, 3 삼, 6 육, 7 칠, 8 팔은 받침이 있다)
   if (/[0-9]/.test(last)) return word + ('013678'.includes(last) ? withBatchim : without);
+  // 영문자로 끝나면 읽는 소리로 (L 엘, M 엠, N 엔, R 알만 받침이 있다)
+  if (/[a-z]/i.test(last)) return word + ('LMNR'.includes(last.toUpperCase()) ? withBatchim : without);
   const code = last.charCodeAt(0) - 0xac00;
   if (code < 0 || code > 11171) return `${word}${withBatchim}(${without})`;
   return word + (code % 28 ? withBatchim : without);
@@ -66,8 +69,10 @@ export function formatCards(cards) {
 }
 
 export function createGameState({ players, rng = Math.random, firstPlayer } = {}) {
-  if (!players || players.length < 2 || players.length > 4) throw new RuleError('플레이어는 2~4명이어야 합니다.');
+  if (!players || players.length < 2 || players.length > MAX_PLAYERS) throw new RuleError(`플레이어는 2~${MAX_PLAYERS}명이어야 합니다.`);
   const n = players.length;
+  // 5~6명이면 확장판: 30칸 판, 발전 카드 34장, 은행 자원 24장씩, 특별 건설 단계
+  const ext = n >= EXT_MIN_PLAYERS;
   // 선(먼저 시작할 사람)은 게임을 시작할 때 모두 주사위를 굴려 정한다 (가장 큰 수, 같으면 그 사람들끼리 다시).
   // firstPlayer를 주면(테스트 등) 굴리지 않고 바로 초기 배치부터 시작한다.
   const decided = firstPlayer !== undefined && firstPlayer !== null;
@@ -76,13 +81,13 @@ export function createGameState({ players, rng = Math.random, firstPlayer } = {}
   const everyone = players.map((_, i) => i);
 
   const devDeck = [];
-  for (const [type, count] of Object.entries(DEV_DECK)) for (let i = 0; i < count; i++) devDeck.push(type);
+  for (const [type, count] of Object.entries(ext ? EXT_DEV_DECK : DEV_DECK)) for (let i = 0; i < count; i++) devDeck.push(type);
 
   return {
     version: 1,
     // 전적 저장에 쓰는 게임 고유 번호 (같은 게임을 두 번 저장하지 않게)
     id: newGameId(),
-    board: generateBoard(rng),
+    board: generateBoard(rng, ext ? 'ext' : 'base'),
     players: players.map((p, i) => ({
       name: p.name,
       color: p.color ?? i,
@@ -96,7 +101,9 @@ export function createGameState({ players, rng = Math.random, firstPlayer } = {}
     })),
     buildings: {},
     roads: {},
-    bank: Object.fromEntries(RESOURCES.map((r) => [r, BANK_PER_RESOURCE])),
+    bank: Object.fromEntries(RESOURCES.map((r) => [r, ext ? EXT_BANK_PER_RESOURCE : BANK_PER_RESOURCE])),
+    // 확장판 특별 건설 단계: queue 아직 지을 차례가 남은 사람, next 다음 차례 주인
+    special: null,
     devDeck: shuffle(devDeck, rng),
     turn: 0,
     firstPlayer: first,
@@ -125,6 +132,16 @@ export class Game {
   constructor(state, rng = Math.random) {
     this.state = state;
     this.rng = rng;
+  }
+
+  // 이 게임 판의 위상 (기본판 19칸 / 5~6인 확장판 30칸)
+  get T() {
+    return topoFor(this.state.board);
+  }
+
+  // 5~6인 확장판 규칙(특별 건설 단계)을 쓰는지
+  get isExt() {
+    return this.state.board.layout === 'ext';
   }
 
   static create(opts) {
@@ -185,11 +202,11 @@ export class Game {
   isVertexFreeForSettlement(v) {
     const b = this.state.buildings;
     if (b[v]) return false;
-    return TOPO.vertices[v].neighbors.every((n) => !b[n]);
+    return this.T.vertices[v].neighbors.every((n) => !b[n]);
   }
 
   vertexHasOwnRoad(p, v) {
-    return TOPO.vertices[v].edges.some((e) => this.state.roads[e] === p);
+    return this.T.vertices[v].edges.some((e) => this.state.roads[e] === p);
   }
 
   legalSettlementVertices(p) {
@@ -197,7 +214,7 @@ export class Game {
     const pl = s.players[p];
     if (pl.settlementsLeft <= 0) return [];
     const setup = s.phase === 'setup';
-    return TOPO.vertices
+    return this.T.vertices
       .filter((v) => this.isVertexFreeForSettlement(v.id) && (setup || this.vertexHasOwnRoad(p, v.id)))
       .map((v) => v.id);
   }
@@ -211,11 +228,11 @@ export class Game {
 
   isEdgeConnected(p, e) {
     const s = this.state;
-    return TOPO.edges[e].v.some((v) => {
+    return this.T.edges[e].v.some((v) => {
       const b = s.buildings[v];
       if (b && b.player === p) return true;
       if (b && b.player !== p) return false; // 상대 건물이 길을 끊음
-      return TOPO.vertices[v].edges.some((oe) => oe !== e && s.roads[oe] === p);
+      return this.T.vertices[v].edges.some((oe) => oe !== e && s.roads[oe] === p);
     });
   }
 
@@ -224,20 +241,20 @@ export class Game {
     if (s.players[p].roadsLeft <= 0) return [];
     if (s.phase === 'setup') {
       const v = s.setup.lastSettlement;
-      return TOPO.vertices[v].edges.filter((e) => s.roads[e] === undefined);
+      return this.T.vertices[v].edges.filter((e) => s.roads[e] === undefined);
     }
-    return TOPO.edges.filter((e) => s.roads[e.id] === undefined && this.isEdgeConnected(p, e.id)).map((e) => e.id);
+    return this.T.edges.filter((e) => s.roads[e.id] === undefined && this.isEdgeConnected(p, e.id)).map((e) => e.id);
   }
 
   legalRobberHexes() {
-    return TOPO.hexes.map((h) => h.id).filter((h) => h !== this.state.board.robber);
+    return this.T.hexes.map((h) => h.id).filter((h) => h !== this.state.board.robber);
   }
 
   // 도둑을 놓을 지형에 건물이 있는 상대 (카드가 없는 사람 포함)
   robberTargets(hexId, p) {
     const s = this.state;
     const targets = new Set();
-    for (const v of TOPO.hexes[hexId].vertices) {
+    for (const v of this.T.hexes[hexId].vertices) {
       const b = s.buildings[v];
       if (b && b.player !== p) targets.add(b.player);
     }
@@ -248,7 +265,7 @@ export class Game {
   robberVictims(hexId, p) {
     const s = this.state;
     const victims = new Set();
-    for (const v of TOPO.hexes[hexId].vertices) {
+    for (const v of this.T.hexes[hexId].vertices) {
       const b = s.buildings[v];
       if (b && b.player !== p && total(s.players[b.player].resources) > 0) victims.add(b.player);
     }
@@ -277,16 +294,16 @@ export class Game {
     const dfs = (v, len) => {
       if (len > best) best = len;
       if (len > 0 && blocked(v)) return;
-      for (const e of TOPO.vertices[v].edges) {
+      for (const e of this.T.vertices[v].edges) {
         if (s.roads[e] !== p || used.has(e)) continue;
         used.add(e);
-        const [a, b] = TOPO.edges[e].v;
+        const [a, b] = this.T.edges[e].v;
         dfs(a === v ? b : a, len + 1);
         used.delete(e);
       }
     };
     const starts = new Set();
-    for (const [e, owner] of Object.entries(s.roads)) if (owner === p) TOPO.edges[e].v.forEach((v) => starts.add(v));
+    for (const [e, owner] of Object.entries(s.roads)) if (owner === p) this.T.edges[e].v.forEach((v) => starts.add(v));
     for (const v of starts) dfs(v, 0);
     return best;
   }
@@ -342,7 +359,8 @@ export class Game {
 
   checkWinner() {
     const s = this.state;
-    if (s.phase === 'setup' || s.winner !== null) return;
+    // 특별 건설 때 10점이 되어도 자기 차례가 시작될 때 이긴다 (자기 차례에만 승리)
+    if (s.phase === 'setup' || s.phase === 'order' || s.phase === 'specialBuild' || s.winner !== null) return;
     const p = s.current;
     if (this.victoryPoints(p) >= WIN_POINTS) {
       s.winner = p;
@@ -375,9 +393,12 @@ export class Game {
       playerTrade: () => this.doPlayerTrade(p, action.partner, action.give, action.get),
       endRoadBuilding: () => this.doEndRoadBuilding(p),
       endTurn: () => this.doEndTurn(p),
+      endSpecialBuild: () => this.doEndSpecialBuild(p),
     }[action.type];
     if (!handler) throw new RuleError(`알 수 없는 행동: ${action.type}`);
     handler();
+    // 특별 건설: 더 지을 수 있는 게 없으면 저절로 다음 사람에게
+    if (s.phase === 'specialBuild' && s.current === p && !this.canSpecialBuild(p)) this.doEndSpecialBuild(p);
     this.checkWinner();
   }
 
@@ -397,7 +418,7 @@ export class Game {
     const secondRound = s.setup.index >= s.players.length;
     if (secondRound) {
       const got = emptyHand();
-      for (const h of TOPO.vertices[v].hexes) {
+      for (const h of this.T.vertices[v].hexes) {
         const r = this.hexResource(h);
         if (r) got[r] += this.gain(p, r, 1);
       }
@@ -509,7 +530,7 @@ export class Game {
     // 자원별 요청량 집계 (은행 부족 규칙 적용)
     const demand = {};
     for (const r of RESOURCES) demand[r] = s.players.map(() => 0);
-    TOPO.hexes.forEach((h) => {
+    this.T.hexes.forEach((h) => {
       const hex = s.board.hexes[h.id];
       if (hex.number !== sum || s.board.robber === h.id) return;
       const r = TERRAIN_RESOURCE[hex.terrain];
@@ -581,7 +602,7 @@ export class Game {
 
   doBuildRoad(p, e) {
     const s = this.state;
-    this.requirePhase('main', 'roadBuilding');
+    this.requirePhase('main', 'roadBuilding', 'specialBuild');
     const free = s.phase === 'roadBuilding';
     if (!free && !this.canAfford(p, COSTS.road)) throw new RuleError('자원이 부족합니다.');
     if (!this.legalRoadEdges(p).includes(e)) throw new RuleError('그곳에는 도로를 놓을 수 없습니다.');
@@ -610,7 +631,7 @@ export class Game {
 
   doBuildSettlement(p, v) {
     const s = this.state;
-    this.requirePhase('main');
+    this.requirePhase('main', 'specialBuild');
     if (!this.canAfford(p, COSTS.settlement)) throw new RuleError('자원이 부족합니다.');
     if (!this.legalSettlementVertices(p).includes(v)) throw new RuleError('그곳에는 개척지를 지을 수 없습니다.');
     this.pay(p, COSTS.settlement);
@@ -622,7 +643,7 @@ export class Game {
 
   doBuildCity(p, v) {
     const s = this.state;
-    this.requirePhase('main');
+    this.requirePhase('main', 'specialBuild');
     if (!this.canAfford(p, COSTS.city)) throw new RuleError('자원이 부족합니다.');
     if (!this.legalCityVertices(p).includes(v)) throw new RuleError('자신의 개척지만 도시로 바꿀 수 있습니다.');
     this.pay(p, COSTS.city);
@@ -634,7 +655,7 @@ export class Game {
 
   doBuyDev(p) {
     const s = this.state;
-    this.requirePhase('main');
+    this.requirePhase('main', 'specialBuild');
     if (s.devDeck.length === 0) throw new RuleError('발전 카드가 모두 떨어졌습니다.');
     if (!this.canAfford(p, COSTS.devCard)) throw new RuleError('자원이 부족합니다.');
     this.pay(p, COSTS.devCard);
@@ -737,12 +758,60 @@ export class Game {
   doEndTurn(p) {
     const s = this.state;
     this.requirePhase('main');
-    s.current = (p + 1) % s.players.length;
+    const n = s.players.length;
+    const next = (p + 1) % n;
+    if (this.isExt) {
+      // 확장판: 다음 차례 전에 나머지 사람들이 차례대로 건설만 할 수 있다 (교역·발전 카드 사용은 안 됨)
+      const queue = [];
+      for (let k = 1; k < n; k++) queue.push((p + k) % n);
+      s.special = { queue, next };
+      s.phase = 'specialBuild';
+      this.advanceSpecial();
+      return;
+    }
+    this.startTurn(next);
+  }
+
+  startTurn(next) {
+    const s = this.state;
+    s.current = next;
     s.turn++;
     s.phase = 'roll';
     s.dice = null;
     s.devPlayedThisTurn = false;
     s.lastProduction = null;
+    s.special = null;
     this.log(`— ${s.players[s.current].name}의 차례 —`, s.current);
+    // 특별 건설 때 10점을 넘겼다면 자기 차례가 시작되자마자 승리
+    this.checkWinner();
+  }
+
+  // 특별 건설: 지을 수 있는 게 하나라도 있는 사람만 차례를 받는다
+  canSpecialBuild(p) {
+    const s = this.state;
+    const can = (cost) => this.canAfford(p, cost);
+    return (can(COSTS.road) && this.legalRoadEdges(p).length > 0)
+      || (can(COSTS.settlement) && this.legalSettlementVertices(p).length > 0)
+      || (can(COSTS.city) && this.legalCityVertices(p).length > 0)
+      || (can(COSTS.devCard) && s.devDeck.length > 0);
+  }
+
+  advanceSpecial() {
+    const s = this.state;
+    const sp = s.special;
+    while (sp.queue.length && !this.canSpecialBuild(sp.queue[0])) sp.queue.shift();
+    if (!sp.queue.length) {
+      this.startTurn(sp.next);
+      return;
+    }
+    s.current = sp.queue[0];
+  }
+
+  doEndSpecialBuild(p) {
+    const s = this.state;
+    this.requirePhase('specialBuild');
+    if (s.special.queue[0] !== p) throw new RuleError('당신의 차례가 아닙니다.');
+    s.special.queue.shift();
+    this.advanceSpecial();
   }
 }

@@ -1,12 +1,9 @@
 // 보드 렌더러: 화면 해상도 그대로 벡터로 그린다 (바다·지형·토큰·항구는 캐시, 말과 강조 표시는 매 프레임)
-import { TOPO, HEX_DY } from './board.js';
+import { HEX_DY, layoutOf } from './board.js';
 import { PLAYER_COLORS } from './constants.js';
 import { drawBoardBase, drawSettlement, drawCity, drawRoad, drawRobber, INK } from './art.js';
 
-export const LOGICAL_W = 304;
-export const LOGICAL_H = 272; // 바다 틀(위아래 평평한 변 ±128)과 항구(±132)가 들어가는 높이
-const OX = LOGICAL_W / 2;
-const OY = LOGICAL_H / 2;
+// 논리 좌표 크기는 판 모양마다 다르다 (board.js LAYOUTS: 기본판 304×272, 5~6인 확장판 376×352)
 const TOKEN_R = 10;
 
 export class BoardRenderer {
@@ -16,6 +13,7 @@ export class BoardRenderer {
     this.base = document.createElement('canvas');
     this.baseKey = null;
     this.k = 1; // 논리 좌표 1 = 장치 픽셀 k
+    this.setLayout(null);
     this.state = null;
     this.view = {};
     this.raf = null;
@@ -36,12 +34,30 @@ export class BoardRenderer {
     base.width = this.canvas.width;
     base.height = this.canvas.height;
     const ctx = base.getContext('2d');
-    ctx.setTransform(this.k, 0, 0, this.k, OX * this.k, OY * this.k);
+    ctx.setTransform(this.k, 0, 0, this.k, this.ox * this.k, this.oy * this.k);
     drawBoardBase(ctx, board);
+  }
+
+  // 판 모양(기본판·확장판)에 맞춰 위상과 논리 크기를 바꾼다
+  setLayout(board) {
+    const L = layoutOf(board);
+    if (this.layout === L) return false;
+    this.layout = L;
+    this.topo = L.topo;
+    this.lw = L.size.w;
+    this.lh = L.size.h;
+    this.ox = this.lw / 2;
+    this.oy = this.lh / 2;
+    return true;
   }
 
   // ---------- 장면 ----------
   render(state, view = {}) {
+    // 판 모양이 바뀌면(다른 인원의 게임) 마지막으로 받은 자리 크기로 다시 맞춘다
+    if (this.setLayout(state.board) && this.avail) {
+      this.cssW = null;
+      this.resize(...this.avail);
+    }
     this.state = state;
     this.view = view;
     this.draw();
@@ -62,12 +78,12 @@ export class BoardRenderer {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
     ctx.drawImage(this.base, 0, 0);
-    ctx.setTransform(k, 0, 0, k, OX * k, OY * k);
+    ctx.setTransform(k, 0, 0, k, this.ox * k, this.oy * k);
 
     // 방금 나온 숫자 강조
     if (state.dice && view.showRoll) {
       const sum = state.dice[0] + state.dice[1];
-      for (const h of TOPO.hexes) {
+      for (const h of this.topo.hexes) {
         if (state.board.hexes[h.id].number !== sum) continue;
         const blocked = state.board.robber === h.id;
         ctx.save();
@@ -82,7 +98,7 @@ export class BoardRenderer {
 
     // 말: 플레이어 색 실루엣
     const road = (e, color) => {
-      const [a, b] = TOPO.edges[e].v.map((v) => TOPO.vertices[v]);
+      const [a, b] = this.topo.edges[e].v.map((v) => this.topo.vertices[v]);
       drawRoad(ctx, a.x, a.y, b.x, b.y, color);
     };
     for (const [e, p] of Object.entries(state.roads)) road(e, PLAYER_COLORS[state.players[p].color]);
@@ -92,12 +108,12 @@ export class BoardRenderer {
       ctx.globalAlpha = 1;
     }
 
-    const rh = TOPO.hexes[state.board.robber];
+    const rh = this.topo.hexes[state.board.robber];
     drawRobber(ctx, rh.x - 15, rh.y + 7);
 
-    const sorted = Object.entries(state.buildings).sort((a, b) => TOPO.vertices[a[0]].y - TOPO.vertices[b[0]].y);
+    const sorted = Object.entries(state.buildings).sort((a, b) => this.topo.vertices[a[0]].y - this.topo.vertices[b[0]].y);
     for (const [v, b] of sorted) {
-      const vv = TOPO.vertices[v];
+      const vv = this.topo.vertices[v];
       const color = PLAYER_COLORS[state.players[b.player].color];
       (b.type === 'city' ? drawCity : drawSettlement)(ctx, vv.x, vv.y, color);
     }
@@ -111,7 +127,7 @@ export class BoardRenderer {
       ctx.restore();
     };
     for (const v of view.vertices || []) {
-      const vv = TOPO.vertices[v];
+      const vv = this.topo.vertices[v];
       const hover = view.hover === `v${v}`;
       glow((hv) => {
         ctx.beginPath();
@@ -124,8 +140,8 @@ export class BoardRenderer {
       }, hover);
     }
     for (const e of view.edges || []) {
-      const ee = TOPO.edges[e];
-      const [a, b] = ee.v.map((v) => TOPO.vertices[v]);
+      const ee = this.topo.edges[e];
+      const [a, b] = ee.v.map((v) => this.topo.vertices[v]);
       const hover = view.hover === `e${e}`;
       glow((hv) => {
         ctx.save();
@@ -142,7 +158,7 @@ export class BoardRenderer {
       }, hover);
     }
     for (const v of view.cityVertices || []) {
-      const vv = TOPO.vertices[v];
+      const vv = this.topo.vertices[v];
       const hover = view.hover === `v${v}`;
       glow((hv) => {
         ctx.beginPath();
@@ -153,7 +169,7 @@ export class BoardRenderer {
       }, hover);
     }
     for (const hx of view.hexes || []) {
-      const h = TOPO.hexes[hx];
+      const h = this.topo.hexes[hx];
       const hover = view.hover === `h${hx}`;
       glow((hv) => {
         ctx.beginPath();
@@ -177,10 +193,11 @@ export class BoardRenderer {
 
   // ---------- 크기 ----------
   resize(availW, availH) {
+    this.avail = [availW, availH];
     const dpr = window.devicePixelRatio || 1;
-    const scale = Math.max(0.5, Math.min(availW / LOGICAL_W, availH / LOGICAL_H));
-    const cssW = Math.round(LOGICAL_W * scale);
-    const cssH = Math.round(LOGICAL_H * scale);
+    const scale = Math.max(0.5, Math.min(availW / this.lw, availH / this.lh));
+    const cssW = Math.round(this.lw * scale);
+    const cssH = Math.round(this.lh * scale);
     // 크기가 그대로면 다시 만들지 않는다 (ResizeObserver 반복 방지)
     if (this.cssW === cssW && this.cssH === cssH && this.dpr === dpr) return;
     this.cssW = cssW;
@@ -190,7 +207,7 @@ export class BoardRenderer {
     this.canvas.style.height = `${cssH}px`;
     this.canvas.width = Math.round(cssW * dpr);
     this.canvas.height = Math.round(cssH * dpr);
-    this.k = this.canvas.width / LOGICAL_W;
+    this.k = this.canvas.width / this.lw;
     this.baseKey = null;
     this.draw();
   }
@@ -199,16 +216,16 @@ export class BoardRenderer {
   toClient(x, y) {
     const rect = this.canvas.getBoundingClientRect();
     return {
-      x: rect.left + ((x + OX) / LOGICAL_W) * rect.width,
-      y: rect.top + ((y + OY) / LOGICAL_H) * rect.height,
+      x: rect.left + ((x + this.ox) / this.lw) * rect.width,
+      y: rect.top + ((y + this.oy) / this.lh) * rect.height,
     };
   }
 
   toLogical(clientX, clientY) {
     const rect = this.canvas.getBoundingClientRect();
     return {
-      x: ((clientX - rect.left) / rect.width) * LOGICAL_W - OX,
-      y: ((clientY - rect.top) / rect.height) * LOGICAL_H - OY,
+      x: ((clientX - rect.left) / rect.width) * this.lw - this.ox,
+      y: ((clientY - rect.top) / rect.height) * this.lh - this.oy,
     };
   }
 
@@ -224,10 +241,10 @@ export class BoardRenderer {
         best = key;
       }
     };
-    for (const v of view.vertices || []) consider(`v${v}`, TOPO.vertices[v].x, TOPO.vertices[v].y, 14);
-    for (const v of view.cityVertices || []) consider(`v${v}`, TOPO.vertices[v].x, TOPO.vertices[v].y, 14);
-    for (const e of view.edges || []) consider(`e${e}`, TOPO.edges[e].x, TOPO.edges[e].y, 13);
-    for (const h of view.hexes || []) consider(`h${h}`, TOPO.hexes[h].x, TOPO.hexes[h].y, HEX_DY * 0.6);
+    for (const v of view.vertices || []) consider(`v${v}`, this.topo.vertices[v].x, this.topo.vertices[v].y, 14);
+    for (const v of view.cityVertices || []) consider(`v${v}`, this.topo.vertices[v].x, this.topo.vertices[v].y, 14);
+    for (const e of view.edges || []) consider(`e${e}`, this.topo.edges[e].x, this.topo.edges[e].y, 13);
+    for (const h of view.hexes || []) consider(`h${h}`, this.topo.hexes[h].x, this.topo.hexes[h].y, HEX_DY * 0.6);
     return best;
   }
 }
