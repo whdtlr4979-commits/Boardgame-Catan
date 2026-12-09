@@ -1,12 +1,11 @@
 // 화면과 게임 진행을 연결하는 컨트롤러
 import {
-  RESOURCES, RESOURCE_NAMES, COSTS, DEV_NAMES, DEV_DESCRIPTIONS, PLAYER_COLORS, WIN_POINTS, PIECE_LIMITS,
+  RESOURCES, RESOURCE_NAMES, COSTS, DEV_NAMES, DEV_DESCRIPTIONS, PLAYER_COLORS, WIN_POINTS, PIECE_LIMITS, EXT_MIN_PLAYERS, MAX_PLAYERS,
 } from './constants.js';
 import { Game, RuleError, handTotal, resumeClock, tickClock, playTime, newGameId } from './game.js';
 import { recordsEnabled, sendRecord, fetchStats, fetchLeaderboard } from './records.js';
 import { chooseAction, respondToTrade } from './ai.js';
-import { BoardRenderer, LOGICAL_W, LOGICAL_H } from './render.js';
-import { TOPO } from './board.js';
+import { BoardRenderer } from './render.js';
 import { iconURL, pieceColors, drawLogo as paintLogo } from './art.js';
 import { h, $ } from './dom.js';
 import { RULES_HTML } from './rules.js';
@@ -17,7 +16,7 @@ import { canFullscreen, enterFullscreen, exitFullscreen } from './fullscreen.js'
 const SAVE_KEY = 'pixel-catan-save-v1';
 const PREF_KEY = 'pixel-catan-prefs-v1';
 const ONLINE_KEY = 'pixel-catan-online-v1';
-const DEFAULT_NAMES = ['나', '컴퓨터 1', '컴퓨터 2', '컴퓨터 3'];
+const DEFAULT_NAMES = ['나', '컴퓨터 1', '컴퓨터 2', '컴퓨터 3', '컴퓨터 4', '컴퓨터 5'];
 
 const app = {
   game: null,
@@ -140,7 +139,7 @@ function openModal(build, { dismissable = false, name = 'misc', wide = false, au
   const box = modal.querySelector('.modal-box');
   box.replaceChildren();
   box.classList.toggle('wide', wide);
-  box.classList.remove('paged');
+  box.classList.remove('paged', 'offered');
   // 보드를 탭·더블클릭해서 창이 열리면 그 누름이 창 안의 버튼을 대신 누를 수 있다
   // (휴대폰 브라우저는 손을 뗀 뒤 그 자리로 클릭을 보내고, PC에선 더블클릭의 두 번째 클릭이 창에 닿는다).
   // 그래서 창이 새로 열리고 잠시 뒤 창 안에서 시작된 누름만 받는다 (init의 #modal 클릭 막기)
@@ -198,6 +197,14 @@ function renderSeats() {
   list.replaceChildren();
   const seats = app.prefs.seats || defaultSeats();
   app.prefs.seats = seats;
+  // 예전 설정(4자리)에서 5~6명을 고르면 자리를 채운다
+  const used = new Set(seats.map((s, k) => s.color ?? k));
+  while (seats.length < DEFAULT_NAMES.length) {
+    const i = seats.length;
+    seats.push({ name: DEFAULT_NAMES[i], isAI: true, color: PLAYER_COLORS.findIndex((_, c) => !used.has(c)) });
+    used.add(seats[i].color);
+  }
+  $('#ext-note').classList.toggle('hidden', app.prefs.playerCount < EXT_MIN_PLAYERS);
   // 닉네임을 정해 두었으면 첫 자리의 '나'를 닉네임으로 (전적에 그 이름으로 남는다)
   if (seats[0].name === DEFAULT_NAMES[0] && app.prefs.onlineName) seats[0].name = app.prefs.onlineName;
   for (let i = 0; i < app.prefs.playerCount; i++) {
@@ -294,6 +301,8 @@ function enterGame() {
   app.handKey = null;
   showScreen('game-screen');
   $('#players').style.setProperty('--np', S().players.length);
+  // 5~6명: 플레이어 칸을 작게 (휴대폰은 한 줄에 셋)
+  $('#game-screen').classList.toggle('many-players', S().players.length >= 5);
   if (humans().length === 1) app.viewer = humans()[0];
   app.gainRollId = S().rollId ?? null;
   app.gainChips = null;
@@ -476,6 +485,8 @@ function josa(word, withBatchim, without) {
   const last = String(word).trim().slice(-1);
   // 숫자로 끝나면 읽는 소리로 (0 영, 1 일, 3 삼, 6 육, 7 칠, 8 팔은 받침이 있다)
   if (/[0-9]/.test(last)) return word + ('013678'.includes(last) ? withBatchim : without);
+  // 영문자로 끝나면 읽는 소리로 (L 엘, M 엠, N 엔, R 알만 받침이 있다)
+  if (/[a-z]/i.test(last)) return word + ('LMNR'.includes(last.toUpperCase()) ? withBatchim : without);
   const code = last.charCodeAt(0) - 0xac00;
   if (code < 0 || code > 11171) return `${word}${withBatchim}(${without})`;
   return word + (code % 28 ? withBatchim : without);
@@ -599,6 +610,7 @@ function phaseLabel(s) {
       return `초기 배치 ${s.setup.index >= s.players.length ? 2 : 1}/2 · ${s.setup.step === 'settlement' ? '개척지' : '도로'}`;
     case 'order': return s.order.round > 1 ? '선 정하기 (다시)' : '선 정하기';
     case 'roll': return '주사위 굴리기';
+    case 'specialBuild': return '특별 건설';
     case 'discard': return `카드 버리기 (${Object.keys(s.pendingDiscards).length}명)`;
     case 'robber': return '도둑 옮기기';
     case 'roadBuilding': return `무료 도로 (${s.freeRoads}개 남음)`;
@@ -620,7 +632,9 @@ function renderTopbar() {
   const mine = s.current === app.viewer && !s.players[s.current].isAI;
   el.append(
     h('span', { class: 'avatar', style: { background: color(s.current).main } }),
-    h('span', { class: 'turn-name' }, mine ? '나의 차례' : `${s.players[s.current].name}의 차례`),
+    h('span', { class: 'turn-name' }, s.phase === 'specialBuild'
+      ? (mine ? '나' : s.players[s.current].name)
+      : mine ? '나의 차례' : `${s.players[s.current].name}의 차례`),
     h('span', { class: 'phase-chip' }, phaseLabel(s)),
   );
   if (s.turn > 0) el.append(h('span', { class: 'turn-no' }, `${s.turn}턴`));
@@ -841,7 +855,7 @@ function renderActions() {
     el.append(actionButton(s.order.round > 1 ? '다시 굴리기' : '주사위 굴려 선 정하기', { cls: 'primary wide full', icon: iconURL('dice'), onclick: () => perform(p, { type: 'rollOrder' }) }));
     return;
   }
-  if (!isHumanTurn() || !['roll', 'main'].includes(s.phase) || app.rolling) {
+  if (!isHumanTurn() || !['roll', 'main', 'specialBuild'].includes(s.phase) || app.rolling) {
     const cur = s.players[s.current];
     const msg = app.rolling ? '주사위 굴리는 중…' : cur.isAI ? `${cur.name}이(가) 생각 중…` : app.net && s.current !== app.viewer ? `${cur.name}의 차례를 기다리는 중…` : '';
     if (msg) el.append(h('div', { class: 'wide hand-note' }, msg));
@@ -870,7 +884,7 @@ function renderActions() {
       refresh();
     },
   });
-  el.append(
+  const builds = [
     modeBtn('road', '도로', COSTS.road, g.legalRoadEdges(p).length > 0, pl.roadsLeft),
     modeBtn('settlement', '개척지', COSTS.settlement, g.legalSettlementVertices(p).length > 0, pl.settlementsLeft),
     modeBtn('city', '도시', COSTS.city, g.legalCityVertices(p).length > 0, pl.citiesLeft),
@@ -881,6 +895,14 @@ function renderActions() {
       onclick: () => perform(p, { type: 'buyDevCard' }),
       title: `남은 발전 카드 ${s.devDeck.length}장`,
     }),
+  ];
+  // 5~6인 특별 건설: 건설과 카드 구매만 (교역·발전 카드 사용은 안 됨)
+  if (s.phase === 'specialBuild') {
+    el.append(...builds, actionButton('건설 마치기', { cls: 'primary wide full', onclick: () => perform(p, { type: 'endSpecialBuild' }) }));
+    return;
+  }
+  el.append(
+    ...builds,
     devBtn,
     actionButton('교역', { disabled: handTotal(pl.resources) === 0, onclick: () => showTradeDialog('bank') }),
     actionButton('턴 종료', { cls: 'primary wide', onclick: () => perform(p, { type: 'endTurn' }) }),
@@ -903,6 +925,7 @@ function renderPrompt() {
     return;
   }
   if (!isHumanTurn()) {
+    if (s.phase === 'specialBuild') el.textContent = `${josa(s.players[s.current].name, '이', '가')} 특별 건설 중 (${s.special.next === app.viewer ? '내' : s.players[s.special.next].name} 차례 전)`;
     if (s.phase === 'discard') el.textContent = '카드를 버리는 중…';
     else if (canCheer()) el.textContent = `${josa(s.players[s.current].name, '이', '가')} 도둑을 옮기는 중 · 땅을 눌러 추천해 보세요 👍`;
     return;
@@ -920,6 +943,7 @@ function renderPrompt() {
   else if (app.mode === 'road') (text = `도로를 지을 곳 · ${pick}`), (cancel = true);
   else if (app.mode === 'settlement') (text = `개척지를 지을 곳 · ${pick}`), (cancel = true);
   else if (app.mode === 'city') (text = `도시로 바꿀 개척지 · ${pick}`), (cancel = true);
+  else if (s.phase === 'specialBuild') text = `특별 건설: ${s.special.next === app.viewer ? '내' : s.players[s.special.next].name} 차례 전에 건설·카드 구매만 할 수 있어요`;
   else text = '건설하거나 교역한 뒤 턴을 마치세요.';
   el.append(text);
   if (app.selected) el.append(h('button', { class: 'btn small primary cancel', onclick: () => confirmSelection() }, '확정'));
@@ -1251,9 +1275,21 @@ function buildPlayerTrade(box, p, g) {
   };
   const giveGrid = counterGrid({ values: give, max: (r) => res[r], onChange: update, sub: (r) => `보유 ${res[r]}` });
   const getGrid = counterGrid({ values: get, max: () => 9, onChange: update, sub: (r) => `보유 ${res[r]}` });
+  // 제안한 뒤에는 고르던 칸 대신 '줄 것 → 받을 것' 한 줄과 응답만 보여 준다 (인원이 많아도 한 화면에)
+  const cards = (o) => RESOURCES.filter((r) => o[r] > 0).flatMap((r) => [resIcon(r, 18), h('b', {}, `${o[r]}`)]);
+  const summary = h('div', { class: 'offer-summary' });
+  const editOffer = () => {
+    box.classList.remove('offered');
+    results.replaceChildren();
+  };
   propose.onclick = () => {
     results.replaceChildren();
     const offer = { give: { ...give }, get: { ...get } };
+    if (!app.net) {
+      summary.replaceChildren(h('span', { class: 'lab' }, '제안'), ...cards(offer.give), h('span', { class: 'arrow' }, '→'), ...cards(offer.get),
+        h('button', { class: 'btn small', onclick: editOffer }, '다시 고르기'));
+      box.classList.add('offered');
+    }
     if (app.net) {
       propose.disabled = true;
       closeModal();
@@ -1289,7 +1325,7 @@ function buildPlayerTrade(box, p, g) {
   };
   box.append(h('div', { class: 'trade-cols' },
     h('div', {}, h('div', { class: 'section-title' }, '내가 줄 카드'), giveGrid),
-    h('div', {}, h('div', { class: 'section-title' }, '내가 받을 카드'), getGrid)), results,
+    h('div', {}, h('div', { class: 'section-title' }, '내가 받을 카드'), getGrid)), summary, results,
     h('div', { class: 'modal-actions' }, h('button', { class: 'btn', onclick: () => { closeModal(); refresh(); } }, '닫기'), propose));
   update();
 }
@@ -1759,7 +1795,8 @@ function updateCheers(view) {
 function popCheer(hex, seat) {
   if (!app.game || $('#game-screen').classList.contains('hidden')) return;
   const wrap = $('#board-wrap');
-  const at = app.renderer.toClient(TOPO.hexes[hex].x, TOPO.hexes[hex].y);
+  const hx = G().T.hexes[hex];
+  const at = app.renderer.toClient(hx.x, hx.y);
   const base = wrap.getBoundingClientRect();
   const el = h('span', { class: 'cheer', 'aria-hidden': 'true' },
     h('b', {}, '👍'),
@@ -2018,6 +2055,7 @@ function showTradeStatus(t) {
   const me = app.viewer;
   const from = s.players[t.from];
   openModal((box) => {
+    box.classList.add('offered'); // 응답 목록을 촘촘하게 (5~6명이어도 한 화면에)
     if (t.from === me) {
       box.append(h('h2', {}, '교역 제안 중'), myHandStrip(me),
         h('div', { class: 'trade-offer' }, '내가 주는 카드', cardList(t.give)),
@@ -2029,7 +2067,7 @@ function showTradeStatus(t) {
           row.append(h('span', { class: 'ok' }, '수락'), h('button', { class: 'btn small primary', onclick: () => {
             app.net.act({ type: 'confirmTrade', partner: Number(i) }).then(() => toast(`${s.players[i].name}와(과) 교역 완료!`)).catch((err) => toast(err.message));
           } }, '교역하기'));
-        } else if (r === 'pending') row.append(h('span', {}, '응답 기다리는 중…'));
+        } else if (r === 'pending') row.append(h('span', {}, '기다리는 중'));
         else row.append(h('span', { class: 'no' }, '거절'));
         list.append(row);
       }
@@ -2078,7 +2116,10 @@ function renderLobby() {
   $('#invite-link').value = inviteLink(room.code);
   const list = $('#lobby-seats');
   list.replaceChildren();
-  for (let i = 0; i < 4; i++) {
+  // 5~6명: 자리 목록을 촘촘하게 (가로 화면은 두 칸)
+  list.classList.toggle('many', room.seats.length >= 4);
+  $('#lobby-screen').classList.toggle('many-seats', room.seats.length >= 4);
+  for (let i = 0; i < Math.max(4, Math.min(MAX_PLAYERS, room.seats.length + 1)); i++) {
     const seat = room.seats[i];
     if (!seat) {
       list.append(h('li', { class: 'empty' }, h('span', { class: 'swatch', style: { background: 'transparent', borderStyle: 'dashed' } }), h('span', { class: 'who' }, '빈 자리')));
@@ -2115,11 +2156,12 @@ function renderLobby() {
       host && i > 0 ? h('button', { class: 'btn small', onclick: () => app.net.lobby('remove', { seat: i }).catch((err) => toast(err.message)) }, '내보내기') : null));
   }
   const n = room.seats.length;
-  $('#btn-add-ai').classList.toggle('hidden', !host || n >= 4);
+  $('#btn-add-ai').classList.toggle('hidden', !host || n >= MAX_PLAYERS);
   $('#btn-start-online').classList.toggle('hidden', !host);
   $('#btn-start-online').disabled = n < 3;
   $('#lobby-status').textContent = host
-    ? n < 3 ? '3명 이상이 모이면 시작할 수 있습니다. 빈자리는 컴퓨터로 채울 수 있어요.' : '준비되면 게임을 시작하세요!'
+    ? n < 3 ? '3명 이상이 모이면 시작할 수 있습니다. 빈자리는 컴퓨터로 채울 수 있어요.'
+      : n >= EXT_MIN_PLAYERS ? `${n}명: 5~6인 확장판 판과 특별 건설 규칙으로 해요.` : '준비되면 게임을 시작하세요! (5~6명이면 확장판)'
     : '방장이 게임을 시작하기를 기다리는 중…';
 }
 
@@ -2239,6 +2281,7 @@ const BOARD_FRAME = 4;
 
 function layout() {
   if (!app.renderer || $('#game-screen').classList.contains('hidden')) return;
+  if (app.game) app.renderer.setLayout(S().board); // 기본판·확장판 판 크기에 맞춘다
   const wrap = $('#board-wrap');
   const desktop = window.matchMedia('(min-width: 960px) and (min-height: 521px)').matches;
   const landscapePhone = window.matchMedia('(orientation: landscape) and (max-height: 520px)').matches;
@@ -2267,7 +2310,7 @@ function layout() {
   } else {
     availH = Math.max(window.innerHeight * 0.62, 260);
   }
-  app.renderer.resize(availW, Math.min(availH, (availW * LOGICAL_H) / LOGICAL_W + 1));
+  app.renderer.resize(availW, Math.min(availH, (availW * app.renderer.lh) / app.renderer.lw + 1));
   if (app.game) renderBoard();
 }
 

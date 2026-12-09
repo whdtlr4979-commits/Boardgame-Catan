@@ -40,6 +40,17 @@ export const TERRAIN_COUNTS = {
 
 export const NUMBER_TOKENS = [2, 3, 3, 4, 4, 5, 5, 6, 6, 8, 8, 9, 9, 10, 10, 11, 11, 12];
 
+// ---------- 5~6인 확장판 ----------
+// 지형 30칸 (사막 2), 숫자 토큰 28개, 항구 11개, 발전 카드 34장, 은행 자원 종류마다 24장
+export const EXT_TERRAIN_COUNTS = { forest: 6, pasture: 6, fields: 6, hills: 5, mountains: 5, desert: 2 };
+export const EXT_NUMBER_TOKENS = [2, 2, 3, 3, 3, 4, 4, 4, 5, 5, 5, 6, 6, 6, 8, 8, 8, 9, 9, 9, 10, 10, 10, 11, 11, 11, 12, 12];
+export const EXT_PORT_TYPES = ['generic', 'generic', 'generic', 'generic', 'generic', 'wood', 'brick', 'wool', 'wool', 'grain', 'ore'];
+export const EXT_DEV_DECK = { knight: 20, victoryPoint: 5, roadBuilding: 3, yearOfPlenty: 3, monopoly: 3 };
+export const EXT_BANK_PER_RESOURCE = 24;
+// 5명 이상이면 확장판 판과 규칙(특별 건설 단계)을 쓴다
+export const EXT_MIN_PLAYERS = 5;
+export const MAX_PLAYERS = 6;
+
 // 숫자 토큰 뒷면의 알파벳 순서 (A~R). 실제 보드게임처럼 이 순서대로 나선을 따라 놓는다.
 export const TOKEN_LETTERS = 'ABCDEFGHIJKLMNOPQR';
 export const LETTERED_TOKENS = [5, 2, 6, 3, 8, 10, 9, 12, 11, 4, 8, 10, 9, 4, 5, 6, 3, 11];

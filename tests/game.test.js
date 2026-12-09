@@ -319,3 +319,112 @@ test('AI끼리 끝까지 플레이하면 승자가 나온다', () => {
     assert.ok(game.victoryPoints(s.winner) >= 10);
   }
 });
+
+test('5~6인 확장판: 30칸 판, 사막 2곳, 숫자 28개, 항구 11개, 발전 카드 34장, 은행 24장씩', () => {
+  for (const n of [5, 6]) {
+    const game = Game.create({ players: players(n), rng: seeded(n), firstPlayer: 0 });
+    const s = game.state;
+    assert.equal(s.board.layout, 'ext');
+    assert.equal(game.isExt, true);
+    assert.equal(game.T.hexes.length, 30);
+    const count = {};
+    s.board.hexes.forEach((h) => (count[h.terrain] = (count[h.terrain] || 0) + 1));
+    assert.deepEqual(count, { forest: 6, pasture: 6, fields: 6, hills: 5, mountains: 5, desert: 2 });
+    assert.equal(s.board.hexes.filter((h) => h.number).length, 28);
+    assert.equal(s.board.hexes[s.board.robber].terrain, 'desert');
+    assert.equal(s.board.ports.length, 11);
+    assert.equal(new Set(s.board.ports.flatMap((p) => p.vertices)).size, 22);
+    assert.equal(s.devDeck.length, 34);
+    assert.equal(s.devDeck.filter((c) => c === 'knight').length, 20);
+    assert.deepEqual(Object.values(s.bank), [24, 24, 24, 24, 24]);
+    // 6·8은 서로 붙지 않는다
+    for (const h of game.T.hexes) {
+      if ([6, 8].includes(s.board.hexes[h.id].number)) for (const nb of h.neighbors) assert.ok(![6, 8].includes(s.board.hexes[nb].number));
+    }
+  }
+  // 3~4명은 그대로 기본판
+  assert.equal(Game.create({ players: players(4), rng: seeded(1) }).state.board.layout, 'base');
+});
+
+function extGameInMain(seed = 3) {
+  const game = Game.create({ players: players(5), rng: seeded(seed), firstPlayer: 0 });
+  const s = game.state;
+  while (s.phase === 'setup') game.act(s.current, chooseAction(game, s.current));
+  game.act(0, { type: 'rollDice', dice: [1, 2] });
+  if (s.phase !== 'main') throw new Error('main 단계가 아님');
+  return game;
+}
+
+test('특별 건설 단계: 차례가 끝나면 지을 수 있는 사람만 차례대로 건설, 교역·발전 카드는 안 되고, 끝나면 다음 차례', () => {
+  const game = extGameInMain();
+  const s = game.state;
+  const empty = { wood: 0, brick: 0, wool: 0, grain: 0, ore: 0 };
+  s.players.forEach((pl) => (pl.resources = { ...empty }));
+  s.players[2].resources = { ...empty, wool: 1, grain: 1, ore: 1 }; // 카드 1장 살 수 있음
+  s.players[4].resources = { ...empty, wood: 1, brick: 1, ore: 4 }; // 도로 가능
+  game.act(0, { type: 'endTurn' });
+  assert.equal(s.phase, 'specialBuild');
+  assert.equal(s.current, 2); // 1번은 지을 게 없어 건너뜀
+  assert.deepEqual(s.special.queue, [2, 3, 4]);
+  assert.throws(() => game.act(2, { type: 'bankTrade', give: 'ore', get: 'wood' }), RuleError);
+  assert.throws(() => game.act(3, { type: 'endSpecialBuild' }), RuleError);
+  game.act(2, { type: 'buyDevCard' }); // 더 지을 게 없으니 저절로 다음 사람(4번)
+  assert.equal(s.players[2].devCards.length, 1);
+  assert.equal(s.current, 4);
+  assert.throws(() => game.act(4, { type: 'playDev', card: 'knight' }), RuleError);
+  game.act(4, { type: 'endSpecialBuild' });
+  assert.equal(s.phase, 'roll');
+  assert.equal(s.current, 1);
+  assert.equal(s.special, null);
+  // 특별 건설 때 산 카드는 자기 다음 차례부터 쓸 수 있다
+  assert.ok(s.players[2].devCards[0].turn < s.turn);
+});
+
+test('특별 건설 단계: 10점이 되어도 자기 차례가 시작될 때 이긴다', () => {
+  const game = extGameInMain(5);
+  const s = game.state;
+  const empty = { wood: 0, brick: 0, wool: 0, grain: 0, ore: 0 };
+  s.players.forEach((pl) => (pl.resources = { ...empty }));
+  // 3번: 점수 카드로 9점까지, 도시 하나로 10점
+  s.players[3].devCards = Array(7).fill(0).map(() => ({ type: 'victoryPoint', turn: 0 }));
+  s.players[3].resources = { ...empty, grain: 2, ore: 3 };
+  assert.equal(game.victoryPoints(3), 9);
+  game.act(0, { type: 'endTurn' });
+  assert.equal(s.current, 3);
+  const v = game.legalCityVertices(3)[0];
+  game.act(3, { type: 'buildCity', vertex: v });
+  assert.equal(game.victoryPoints(3), 10);
+  assert.notEqual(s.phase, 'gameOver'); // 아직 1번 차례 (자기 차례가 아님)
+  assert.equal(s.current, 1);
+  // 1·2번 차례가 지나 3번 차례가 시작되면 승리
+  for (const p of [1, 2]) {
+    game.act(p, { type: 'rollDice', dice: [1, 2] });
+    game.act(p, { type: 'endTurn' });
+    while (s.phase === 'specialBuild') game.act(s.current, { type: 'endSpecialBuild' });
+  }
+  assert.equal(s.phase, 'gameOver');
+  assert.equal(s.winner, 3);
+});
+
+test('5·6명 컴퓨터끼리 끝까지 플레이하면 승자가 나온다 (자원 보존)', () => {
+  for (let seed = 1; seed <= 8; seed++) {
+    const n = seed % 2 ? 6 : 5;
+    const game = Game.create({ players: players(n), rng: seeded(seed * 31) });
+    const s = game.state;
+    let steps = 0;
+    while (s.phase !== 'gameOver' && steps < 40000) {
+      steps++;
+      if (s.phase === 'discard') {
+        const p = Number(Object.keys(s.pendingDiscards)[0]);
+        game.act(p, chooseAction(game, p));
+        continue;
+      }
+      game.act(s.current, chooseAction(game, s.current));
+      const inHands = s.players.reduce((a, pl) => a + Object.values(pl.resources).reduce((x, y) => x + y, 0), 0);
+      const inBank = Object.values(s.bank).reduce((a, b) => a + b, 0);
+      assert.equal(inHands + inBank, 120);
+    }
+    assert.equal(s.phase, 'gameOver', `seed ${seed}: ${steps} steps`);
+    assert.ok(game.victoryPoints(s.winner) >= 10);
+  }
+});

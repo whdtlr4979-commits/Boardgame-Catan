@@ -292,3 +292,22 @@ test('말 색: 들어오는 순서대로 빈 색을 받고, 대기실에서 겹�
   assert.deepEqual(r2.view(0).seats.map((s) => s.color), [0, 1]);
   assert.ok(g);
 });
+
+test('온라인 6인: 사람 둘 + 컴퓨터 넷이 확장판(특별 건설 포함)으로 끝까지 플레이', () => {
+  const room = new Room('SIXP', { autoAI: false });
+  const a = room.join('철수');
+  const b = room.join('영희');
+  for (let i = 0; i < 4; i++) room.lobby(a.token, 'addAI');
+  assert.throws(() => room.join('일곱째'), /가득/);
+  room.lobby(a.token, 'start');
+  assert.equal(room.game.state.board.layout, 'ext');
+  assert.equal(new Set(room.game.state.players.map((p) => p.color)).size, 6);
+  const tokens = { 0: a.token, 1: b.token };
+  let sawSpecial = false;
+  playUntil(room, tokens, () => {
+    if (room.game.state.phase === 'specialBuild') sawSpecial = true;
+    return room.game.state.phase === 'gameOver';
+  }, 60000);
+  assert.equal(room.game.state.phase, 'gameOver');
+  assert.ok(sawSpecial);
+});

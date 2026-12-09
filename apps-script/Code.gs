@@ -94,12 +94,12 @@ function record(game) {
       name: cleanName(s.name) || '이름 없음',
       isAI: !!s.isAI,
       points: num(s.points, 0, 30),
-      rank: num(s.rank, 1, 4),
+      rank: num(s.rank, 1, 6),
       longestRoad: !!s.longestRoad,
       largestArmy: !!s.largestArmy,
     };
   });
-  if (seats.length < 2 || seats.length > 4) throw new Error('인원이 올바르지 않습니다.');
+  if (seats.length < 2 || seats.length > 6) throw new Error('인원이 올바르지 않습니다.'); // 5~6인 확장판까지
   if (!seats.some(function (s) { return !s.isAI; })) return { ok: true, skipped: '사람 플레이어가 없는 게임은 저장하지 않습니다.' };
   var winner = seats.filter(function (s) { return s.rank === 1; })[0];
 
