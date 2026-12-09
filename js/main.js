@@ -2,7 +2,7 @@
 import {
   RESOURCES, RESOURCE_NAMES, COSTS, DEV_NAMES, DEV_DESCRIPTIONS, PLAYER_COLORS, WIN_POINTS, PIECE_LIMITS,
 } from './constants.js';
-import { Game, RuleError, handTotal } from './game.js';
+import { Game, RuleError, handTotal, resumeClock, tickClock, playTime } from './game.js';
 import { chooseAction, respondToTrade } from './ai.js';
 import { BoardRenderer, LOGICAL_W, LOGICAL_H } from './render.js';
 import { TOPO } from './board.js';
@@ -63,6 +63,7 @@ function storage(fn, fallback = null) {
 
 function save() {
   if (!app.game || app.net) return;
+  tickClock(app.game.state);
   storage((ls) => ls.setItem(SAVE_KEY, JSON.stringify({ state: app.game.state, viewer: app.viewer })));
 }
 
@@ -222,6 +223,7 @@ function startNewGame() {
   }));
   app.game = Game.create({ players: seats });
   app.viewer = null;
+  resumeClock(app.game.state);
   enterGame();
 }
 
@@ -230,6 +232,7 @@ function continueGame() {
   if (!data) return;
   app.game = new Game(data.state);
   app.viewer = data.viewer ?? null;
+  resumeClock(app.game.state); // 닫혀 있던 동안은 세지 않는다
   enterGame();
 }
 
@@ -562,6 +565,35 @@ function renderTopbar() {
     h('span', { class: 'phase-chip' }, phaseLabel(s)),
   );
   if (s.turn > 0) el.append(h('span', { class: 'turn-no' }, `${s.turn}턴`));
+  renderPlayTime();
+}
+
+// ---------- 플레이 시간 ----------
+// 혼자 하기: 게임 상태의 시계로 바로 잰다. 온라인: 방장이 보낸 '지금까지' 값에 받은 뒤 흐른 시간을 더한다.
+function currentPlayMs() {
+  if (!app.game) return 0;
+  if (!app.net) return playTime(S());
+  const base = app.playBase;
+  if (!base) return playTime(S());
+  return base.ms + (S().phase === 'gameOver' ? 0 : performance.now() - base.at);
+}
+
+function formatPlayTime(ms) {
+  const t = Math.floor(ms / 1000);
+  const hh = Math.floor(t / 3600);
+  const mm = Math.floor((t % 3600) / 60);
+  const ss = String(t % 60).padStart(2, '0');
+  return hh ? `${hh}:${String(mm).padStart(2, '0')}:${ss}` : `${mm}:${ss}`;
+}
+
+function renderPlayTime() {
+  const el = $('#play-time');
+  if (!app.game) return;
+  const text = formatPlayTime(currentPlayMs());
+  if (el.dataset.t === text) return;
+  el.dataset.t = text;
+  el.querySelector('b').textContent = text;
+  el.setAttribute('aria-label', `플레이 시간 ${text}`);
 }
 
 // 방금 일어난 일 하나만 잠깐 보여 준다 (지난 기록은 남기지 않는다)
@@ -1193,7 +1225,7 @@ function showGameOver() {
   const order = s.players.map((_, i) => i).sort((a, b) => g.victoryPoints(b) - g.victoryPoints(a));
   openModal((box) => {
     box.append(h('h2', {}, `${s.players[s.winner].name} 승리!`),
-      h('p', {}, `${WIN_POINTS}점을 먼저 달성했습니다.`));
+      h('p', {}, `${WIN_POINTS}점을 먼저 달성했습니다. · 플레이 시간 ${formatPlayTime(currentPlayMs())}`));
     const list = h('ol', { class: 'score-list' });
     for (const i of order) {
       const pl = s.players[i];
@@ -1632,6 +1664,7 @@ function setupChat() {
 
 // 방장에게서 온 화면 상태는 순서대로 처리한다 (주사위 연출이 끝날 때까지 다음 상태를 기다림)
 function onView(view) {
+  if (typeof view?.playMs === 'number') app.playBase = { ms: view.playMs, at: performance.now() };
   updateChat(view);
   updateCheers(view);
   app.viewChain = app.viewChain.then(() => handleView(view)).catch((err) => console.error(err));
@@ -2103,6 +2136,14 @@ function init() {
       refresh();
     }
   });
+
+  // 창을 닫거나 다른 앱으로 갈 때도 저장해서, 그때까지의 플레이 시간이 남게 한다
+  window.addEventListener('pagehide', save);
+  document.addEventListener('visibilitychange', () => document.hidden && save());
+  // 플레이 시간은 1초마다 다시 쓴다
+  setInterval(() => {
+    if (app.game && !$('#game-screen').classList.contains('hidden')) renderPlayTime();
+  }, 1000);
 
   setInterval(() => {
     if (!app.game || $('#game-screen').classList.contains('hidden')) return;

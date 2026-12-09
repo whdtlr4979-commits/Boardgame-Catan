@@ -1,6 +1,6 @@
 // 온라인 방: 대기실, 방장 권한 게임 진행, 플레이어 간 교역 제안, AI 진행, 비밀 정보 가리기
 // P2P 모드에서는 방장의 브라우저가 이 방을 돌리고, 다른 플레이어에게는 각자 볼 수 있는 화면만 보낸다.
-import { Game, RuleError, handTotal } from './game.js';
+import { Game, RuleError, handTotal, resumeClock, tickClock, playTime } from './game.js';
 import { chooseAction, respondToTrade } from './ai.js';
 import { RESOURCES } from './constants.js';
 
@@ -98,6 +98,8 @@ export class Room {
     const room = new Room(data.code, opts);
     room.seats = data.seats.map((s) => ({ name: s.name, isAI: s.isAI, token: s.token, connections: 0 }));
     room.game = data.state ? new Game(data.state, room.rng) : null;
+    // 방장이 방을 다시 열면 닫혀 있던 동안은 빼고 이어서 잰다
+    if (room.game) resumeClock(room.game.state);
     room.trade = data.trade ?? null;
     if (room.trade) for (const [i, r] of Object.entries(room.trade.responses)) if (r === 'cannot') room.trade.responses[i] = 'decline';
     room.version = data.version ?? 0;
@@ -158,6 +160,7 @@ export class Room {
         players: this.seats.map((s, i) => ({ name: s.name, isAI: s.isAI, color: i })),
         rng: this.rng,
       });
+      resumeClock(this.game.state);
       this.game.log('온라인 게임을 시작합니다!');
     } else {
       throw new RoomError('알 수 없는 요청입니다.');
@@ -357,6 +360,7 @@ export class Room {
 
   // ---------- 동기화 ----------
   changed({ persist = true } = {}) {
+    if (this.game) tickClock(this.game.state);
     this.version++;
     this.touched = Date.now();
     if (persist) this.onPersist?.(this);
@@ -394,6 +398,8 @@ export class Room {
       trade: this.trade,
       chat: this.chat.slice(),
       cheers: this.cheers.filter((c) => Date.now() - c.at < CHEER_SHOW_MS),
+      // 플레이 시간: 방장 시계 기준 '지금까지' 값을 보낸다 (기기마다 시계가 달라도 맞게)
+      playMs: this.game ? playTime(this.game.state) : 0,
     };
     if (!this.started) return { ...meta, state: null };
     const st = structuredClone(this.game.state);

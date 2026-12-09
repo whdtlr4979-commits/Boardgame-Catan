@@ -142,7 +142,11 @@ test('방장 브라우저가 저장한 방을 그대로 다시 열 수 있다 (�
   const saved = JSON.parse(JSON.stringify(room));
   const restored = Room.fromJSON(saved, { autoAI: false });
   assert.equal(restored.code, room.code);
-  assert.deepEqual(restored.game.state, room.game.state);
+  // 플레이 시간은 쌓인 값은 그대로, 다시 연 때부터 이어서 잰다 (닫혀 있던 동안은 빼고)
+  const { clock: c1, ...rest1 } = restored.game.state;
+  const { clock: c0, ...rest0 } = room.game.state;
+  assert.deepEqual(rest1, rest0);
+  assert.equal(c1.ms, c0.ms);
   assert.equal(restored.seatOf(b.token), 1);
   assert.notEqual(restored.epoch, room.epoch);
   // 복구한 방에서도 이어서 끝까지 플레이할 수 있다
@@ -245,4 +249,19 @@ test('도둑 추천: 도둑을 옮길 때 다른 사람만 놓을 수 있는 지
   assert.deepEqual(room.view(2).cheers.map((c) => c.id), seen.map((c) => c.id));
   // 저장하지 않는 신호
   assert.equal(JSON.stringify(room.toJSON()).includes('cheer'), false);
+});
+
+test('플레이 시간: 게임을 시작하면 방장 시계로 재고, 모두에게 지금까지의 시간을 보낸다', () => {
+  const room = new Room('TIME', { autoAI: false });
+  const a = room.join('철수');
+  room.join('영희');
+  room.lobby(a.token, 'addAI');
+  assert.equal(room.view(0).playMs, 0);
+  room.lobby(a.token, 'start');
+  const s = room.game.state;
+  assert.notEqual(s.clock.since, null);
+  s.clock.since -= 90_000; // 90초가 흐른 것처럼
+  room.changed();
+  assert.ok(room.view(1).playMs >= 90_000);
+  assert.ok(s.clock.ms >= 90_000);
 });
