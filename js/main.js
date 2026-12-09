@@ -1355,7 +1355,7 @@ function showMenu() {
         h('button', { class: 'btn primary', onclick: () => { closeModal(); advance(); } }, '계속하기'),
         ...takeovers,
         h('button', { class: 'btn', onclick: () => showRollStats(showMenu) }, '주사위 기록'),
-        // 전체 화면은 직접 켠다 (안드로이드 크롬은 전체 화면으로 들어갈 때마다 화면 아래에 종료 안내를 띄워 손패를 가린다)
+        // 전체 화면 켜기·끄기 (게임을 시작할 때 저절로 켜지만, 다른 앱에 다녀오며 풀렸거나 끄고 싶을 때)
         canFullscreen() ? h('button', { class: 'btn', onclick: () => {
           closeModal();
           if (document.fullscreenElement) exitFullscreen();
@@ -2012,6 +2012,7 @@ function init() {
     renderSeats();
   }));
   $('#btn-new').addEventListener('click', () => {
+    enterFullscreen();
     if (app.prefs.seats.slice(0, app.prefs.playerCount).some((s) => !s.isAI)) {
       startNewGame();
       return;
@@ -2024,6 +2025,7 @@ function init() {
     }, { dismissable: true });
   });
   $('#btn-continue').addEventListener('click', () => {
+    enterFullscreen();
     continueGame();
   });
   $('#btn-rules').addEventListener('click', () => showRules());
@@ -2034,6 +2036,7 @@ function init() {
   diceEl.addEventListener('keydown', (e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), diceEl.click()));
   $('#btn-add-ai').addEventListener('click', () => app.net?.lobby('addAI').catch((err) => toast(err.message)));
   $('#btn-start-online').addEventListener('click', () => {
+    enterFullscreen();
     app.net?.lobby('start').catch((err) => toast(err.message));
   });
   $('#btn-leave-room').addEventListener('click', () => {
