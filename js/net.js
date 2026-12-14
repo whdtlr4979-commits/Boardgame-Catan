@@ -9,6 +9,8 @@ const HOST_SAVE_MAX_AGE = 3 * 24 * 60 * 60 * 1000;
 const REQUEST_TIMEOUT = 10000;
 const PING_EVERY = 4000;
 const SILENT_LIMIT = 13000;
+// 연결 서버(시그널링)가 이 시간 안에 답하지 않으면 실패로 본다. 응답 없이 멈춰 있으면 '참가하기'가 끝없이 돌았다.
+const SIGNAL_TIMEOUT = 10000;
 
 const peerId = (code) => PEER_PREFIX + code;
 // 기본은 PeerJS 무료 공용 서버. 직접 운영하는 PeerJS 서버를 쓰려면 페이지에서
@@ -48,6 +50,9 @@ function loadPeerLib() {
 
 function peerErrorMessage(err) {
   switch (err?.type) {
+    case 'server-timeout':
+    case 'disconnected':
+      return '연결 서버가 응답하지 않습니다. 잠시 후 다시 시도하거나 와이파이·모바일 데이터를 바꿔 보세요.';
     case 'peer-unavailable':
       return '방을 찾을 수 없습니다. 방 코드를 확인하거나, 방장이 게임 화면을 열어 두었는지 확인해 주세요.';
     case 'browser-incompatible':
@@ -62,22 +67,51 @@ function peerErrorMessage(err) {
   }
 }
 
-// 새 Peer를 열고 시그널링 서버에 등록될 때까지 기다린다
+// 새 Peer를 열고 시그널링 서버에 등록될 때까지 기다린다. 서버가 답이 없으면 SIGNAL_TIMEOUT 뒤 실패.
 function openPeer(Peer, id) {
   return new Promise((resolve, reject) => {
-    const peer = id ? new Peer(id, peerOptions()) : new Peer(peerOptions());
-    const onError = (err) => {
+    const peer = new Peer(id, peerOptions());
+    const timer = setTimeout(() => onError({ type: 'server-timeout' }), SIGNAL_TIMEOUT);
+    function onError(err) {
+      clearTimeout(timer);
       peer.off('open', onOpen);
+      peer.off('error', onError);
       peer.destroy();
       reject(err);
-    };
-    const onOpen = () => {
+    }
+    function onOpen() {
+      clearTimeout(timer);
       peer.off('error', onError);
       resolve(peer);
-    };
+    }
     peer.once('open', onOpen);
     peer.once('error', onError);
   });
+}
+
+// 시그널링 연결이 끊긴 Peer를 다시 붙인다 (이미 열린 데이터 연결은 그대로 둔다)
+function reconnectPeer(peer) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => done({ type: 'server-timeout' }), SIGNAL_TIMEOUT);
+    function done(err) {
+      clearTimeout(timer);
+      peer.off('open', onOpen);
+      peer.off('error', onError);
+      if (err) reject(err);
+      else resolve(peer);
+    }
+    const onOpen = () => done();
+    const onError = (err) => done(err);
+    peer.once('open', onOpen);
+    peer.once('error', onError);
+    peer.reconnect();
+  });
+}
+
+// 참가자 Peer id는 직접 만든다: 공용 서버에 id를 따로 받아 오는 요청(응답 없이 멈추기도 함)을 건너뛴다
+function guestPeerId() {
+  const bytes = globalThis.crypto.getRandomValues(new Uint8Array(12));
+  return PEER_PREFIX + 'g-' + Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
 // ---------- 방장 ----------
@@ -269,27 +303,53 @@ if (typeof document !== 'undefined') {
 // ---------- 참가자 연결 ----------
 // 참가자 쪽 Peer 하나를 탭 안에서 같이 쓴다
 let clientPeer = null;
+let clientPeerOpening = null;
 async function getClientPeer() {
   if (clientPeer && !clientPeer.destroyed) {
-    if (clientPeer.disconnected) clientPeer.reconnect();
-    return clientPeer;
+    if (!clientPeer.disconnected) return clientPeer;
+    try {
+      return await reconnectPeer(clientPeer);
+    } catch (err) {
+      console.warn('[참가자] 연결 서버 재접속 실패', err?.type || err);
+      // 다시 붙지 못하면 새 Peer를 연다. 열려 있는 데이터 연결은 그대로 살아 있다.
+      clientPeer = null;
+    }
   }
-  const Peer = await loadPeerLib();
-  try {
-    clientPeer = await openPeer(Peer);
-  } catch (err) {
-    clientPeer = null;
-    throw new NetError(peerErrorMessage(err));
+  if (!clientPeerOpening) {
+    clientPeerOpening = (async () => {
+      const Peer = await loadPeerLib();
+      let lastErr;
+      // 공용 서버가 가끔 답이 없으므로 한 번 더 시도한다
+      for (let tries = 0; tries < 2; tries++) {
+        try {
+          const peer = await openPeer(Peer, guestPeerId());
+          peer.on('error', (err) => console.warn('[참가자] 연결 오류', err?.type || err));
+          return peer;
+        } catch (err) {
+          lastErr = err;
+          if (err?.type !== 'server-timeout' && err?.type !== 'network' && err?.type !== 'socket-error' && err?.type !== 'unavailable-id') break;
+        }
+      }
+      throw new NetError(peerErrorMessage(lastErr));
+    })().finally(() => {
+      clientPeerOpening = null;
+    });
   }
-  clientPeer.on('error', (err) => console.warn('[참가자] 연결 오류', err?.type || err));
+  clientPeer = await clientPeerOpening;
   return clientPeer;
 }
 
 // 방장에게 데이터 연결을 연다. 실패하면 PeerJS 오류 종류를 담아 던진다.
-async function connectTo(code) {
+async function connectTo(code, onStep) {
+  onStep?.('server');
   const peer = await getClientPeer();
+  onStep?.('host');
   return new Promise((resolve, reject) => {
     const conn = peer.connect(peerId(code), { reliable: true, serialization: 'json' });
+    if (!conn) {
+      reject({ type: 'disconnected' });
+      return;
+    }
     const timer = setTimeout(() => fail({ type: 'timeout', message: '방장에게 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.' }), 15000);
     function fail(err) {
       clearTimeout(timer);
@@ -411,16 +471,18 @@ export async function createRoom(name) {
 }
 
 // 다른 사람이 연 방에 자리를 받는다
-export async function joinRoom(code, name) {
+// onStep(단계): 'server' 연결 서버 접속 → 'host' 방장 찾기 → 'seat' 자리 받기
+export async function joinRoom(code, name, onStep) {
   const c = String(code || '').toUpperCase();
   if (!CODE_RE.test(c)) throw new NetError('방 코드 4글자를 입력해 주세요.');
   if (!p2pSupported()) throw new NetError(peerErrorMessage({ type: 'browser-incompatible' }));
   let conn;
   try {
-    conn = await connectTo(c);
+    conn = await connectTo(c, onStep);
   } catch (err) {
-    throw new NetError(peerErrorMessage(err));
+    throw err instanceof NetError ? err : new NetError(peerErrorMessage(err));
   }
+  onStep?.('seat');
   const link = new Link(conn, {});
   try {
     return await link.request({ t: 'join', name });

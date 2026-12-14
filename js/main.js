@@ -2201,20 +2201,27 @@ async function setupOnlineStart() {
     try {
       await fn();
     } catch (err) {
-      toast(err.message, 2600);
+      toast(err.message, 4500);
     } finally {
       buttons.forEach((b) => (b.disabled = false));
     }
   };
+  // 참가하는 동안 버튼에 지금 단계를 보여 준다 (어디서 멈췄는지 알 수 있게)
+  const JOIN_STEPS = { server: '연결 서버 접속 중…', host: '방장 찾는 중…', seat: '자리 받는 중…' };
   // 방에 참가: 같은 방에 참가한 적이 있으면 그 자리로 복귀
-  const join = async (code, name) => {
+  const join = async (code, name, btn) => {
     const saved = loadOnlineSession();
     if (saved?.code === code) {
       connectOnline(code, saved.token, saved.name);
       return;
     }
-    const { token } = await joinRoom(code, name);
-    connectOnline(code, token, name);
+    const label = btn.textContent;
+    try {
+      const { token } = await joinRoom(code, name, (step) => (btn.textContent = JOIN_STEPS[step] || label));
+      connectOnline(code, token, name);
+    } finally {
+      btn.textContent = label;
+    }
   };
 
   const startButtons = [...controls.querySelectorAll('button')];
@@ -2233,7 +2240,7 @@ async function setupOnlineStart() {
       codeInput.focus();
       return;
     }
-    await join(code, name);
+    await join(code, name, $('#btn-join-room'));
   }));
   codeInput.addEventListener('keydown', (e) => e.key === 'Enter' && $('#btn-join-room').click());
   $('#btn-rejoin').addEventListener('click', () => {
@@ -2247,7 +2254,7 @@ async function setupOnlineStart() {
   inviteJoin.addEventListener('click', busy([inviteJoin], async () => {
     const name = getName(inviteName);
     if (!name) return;
-    await join(invited, name);
+    await join(invited, name, inviteJoin);
   }));
   inviteName.addEventListener('keydown', (e) => e.key === 'Enter' && inviteJoin.click());
 
