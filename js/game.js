@@ -436,6 +436,7 @@ export class Game {
     if (!this.legalRoadEdges(p).includes(e)) throw new RuleError('방금 지은 개척지에 붙여서 도로를 놓으세요.');
     s.roads[e] = p;
     s.players[p].roadsLeft--;
+    this.log(`${s.players[p].name}: 도로 건설`, p);
     s.setup.index++;
     s.setup.step = 'settlement';
     s.setup.lastSettlement = null;

@@ -3,6 +3,7 @@
 // → 착지 순간 살짝 흔들리며 합계가 튀어나온 뒤 → 위쪽 주사위 자리로 날아간다.
 // 기기의 '애니메이션 줄이기' 설정과 상관없이 항상 보여 준다.
 import { h } from './dom.js';
+import { play } from './sound.js';
 
 const PIP_LAYOUT = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
 
@@ -64,6 +65,7 @@ export function startRoll({ speed = 1, target = '#dice', over = '#board' } = {})
       angle: rnd(0, 360),
       spin: side * rnd(620, 780), // 초당 도는 각도
       hops: rnd(2.2, 2.6),
+      falling: true,
       squash: 1,
       nextFace: 0,
     };
@@ -105,7 +107,11 @@ export function startRoll({ speed = 1, target = '#dice', over = '#board' } = {})
         // 돌면서 데굴데굴 (튈수록 느려진다), 굴러가는 동안 윗면이 바뀐다
         d.angle += d.spin * (p < 1 ? 1 - 0.5 * p : 0.4) * dt;
         // 떨어지며 통통 튀는 높이; 결과를 기다리는 동안은 제자리에서 작게 들썩인다
-        d.hop = p < 1 ? lift0 * (1 - p) ** 1.4 * Math.abs(Math.cos(Math.PI * d.hops * p)) : size * 0.08 * Math.abs(Math.sin((t - throwMs) / 85));
+        const hop = p < 1 ? lift0 * (1 - p) ** 1.4 * Math.abs(Math.cos(Math.PI * d.hops * p)) : size * 0.08 * Math.abs(Math.sin((t - throwMs) / 85));
+        // 내려오다 다시 튀어 오르는 순간 = 판에 부딪힘: 딸깍
+        if (p < 1 && d.falling && hop > d.hop && p > 0.05) play('clack', Math.max(0.35, 1 - p));
+        d.falling = hop <= d.hop;
+        d.hop = hop;
         if (now >= d.nextFace) {
           setFace(d.el, randomFace());
           d.nextFace = now + (p < 1 ? 70 : 120);
@@ -126,6 +132,7 @@ export function startRoll({ speed = 1, target = '#dice', over = '#board' } = {})
     if (phase === 'settle' && t >= settleMs) {
       phase = 'rest';
       landedAt = now;
+      play('land');
       settled?.();
     }
     if (phase === 'rest' && now - landedAt > 360) {
@@ -174,6 +181,7 @@ export function startRoll({ speed = 1, target = '#dice', over = '#board' } = {})
       total.querySelector('small').textContent = sum === 7 ? '도둑!' : '';
       total.classList.toggle('seven', sum === 7);
       total.classList.add('show');
+      if (sum === 7) play('seven');
       await wait(Math.round(850 * speed));
       if (done) return;
       // 위쪽 주사위 자리로 날아간다

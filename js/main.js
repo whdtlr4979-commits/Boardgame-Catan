@@ -12,6 +12,7 @@ import { RULES_HTML } from './rules.js';
 import { dieEl, startRoll } from './dice.js';
 import { p2pSupported, createRoom, joinRoom, OnlineSession, stopHosting } from './net.js';
 import { canFullscreen, enterFullscreen, exitFullscreen } from './fullscreen.js';
+import { play as playSound, installUnlock, setSoundEnabled, soundForLog } from './sound.js';
 
 const SAVE_KEY = 'pixel-catan-save-v1';
 const PREF_KEY = 'pixel-catan-prefs-v1';
@@ -48,7 +49,7 @@ const app = {
   discardSent: null,
   sending: false,
   shownGameOver: false,
-  prefs: { speed: 'normal', playerCount: 4, seats: null },
+  prefs: { speed: 'normal', playerCount: 4, seats: null, sound: true },
   startView: 'home',
 };
 
@@ -573,6 +574,7 @@ function resetNotices() {
 function refresh() {
   flushNotices();
   if (!app.game) return;
+  soundsFromLog();
   renderTopbar();
   renderDice();
   renderTicker();
@@ -581,6 +583,28 @@ function refresh() {
   renderActions();
   renderPrompt();
   renderBoard();
+}
+
+// 새로 생긴 게임 기록마다 알맞은 효과음을 낸다 (혼자 하기·온라인 모두 같은 길)
+function soundsFromLog() {
+  const s = S();
+  const seq = s.logSeq ?? 0;
+  // 다른 게임을 열었거나 처음 보는 상태면 지난 기록은 소리 없이 넘긴다
+  if (app.sfx?.game !== s.id || seq < app.sfx.seq) {
+    app.sfx = { game: s.id, seq };
+    return;
+  }
+  if (seq === app.sfx.seq) return;
+  const fresh = s.log.filter((e) => (e.seq ?? 0) > app.sfx.seq);
+  app.sfx.seq = seq;
+  const opts = { viewer: app.viewer, current: s.current, isHuman: (p) => !s.players[p]?.isAI };
+  let delay = 0;
+  for (const e of fresh) {
+    const name = soundForLog(e, opts);
+    if (!name) continue;
+    playSound(name, undefined, delay);
+    delay += 0.14;
+  }
 }
 
 function boardView() {
@@ -1629,6 +1653,17 @@ function showMenu() {
         showMenu();
       },
     }, label)));
+    const soundSeg = h('div', { class: 'seg' }, ...[[true, '켜기'], [false, '끄기']].map(([on, label]) => h('button', {
+      type: 'button',
+      class: (app.prefs.sound !== false) === on ? 'on' : '',
+      onclick: () => {
+        app.prefs.sound = on;
+        setSoundEnabled(on);
+        savePrefs();
+        if (on) playSound('turn');
+        showMenu();
+      },
+    }, label)));
     // 온라인: 방장은 접속이 끊긴 사람 자리를 컴퓨터에게 넘길 수 있다
     const takeovers = [];
     if (app.net && app.room?.you === 0 && S().phase !== 'gameOver') {
@@ -1641,6 +1676,7 @@ function showMenu() {
     }
     box.append(h('h2', {}, app.net ? `메뉴 · 방 ${app.room?.code ?? ''}` : '메뉴'),
       app.net ? null : h('div', { class: 'setting-row' }, h('span', { class: 'label' }, '컴퓨터 속도'), speedSeg),
+      h('div', { class: 'setting-row' }, h('span', { class: 'label' }, '효과음'), soundSeg),
       h('div', { class: 'start-actions' },
         h('button', { class: 'btn primary', onclick: () => { closeModal(); advance(); } }, '계속하기'),
         ...takeovers,
@@ -1794,6 +1830,7 @@ function updateCheers(view) {
 
 function popCheer(hex, seat) {
   if (!app.game || $('#game-screen').classList.contains('hidden')) return;
+  playSound('pop');
   const wrap = $('#board-wrap');
   const hx = G().T.hexes[hex];
   const at = app.renderer.toClient(hx.x, hx.y);
@@ -1832,6 +1869,7 @@ function updateChat(view) {
   // 처음 받은 목록(지난 대화)은 알림 없이 읽은 것으로 친다
   if (chat.seen === null) chat.seen = last;
   const fresh = chat.log.filter((m) => m.id > chat.seen && m.seat !== chat.you);
+  if (fresh.length) playSound('pop');
   if (chat.open) {
     chat.seen = last;
     renderChatLog();
@@ -2324,6 +2362,8 @@ function layout() {
 // ---------- 시작 ----------
 function init() {
   loadPrefs();
+  setSoundEnabled(app.prefs.sound !== false);
+  installUnlock();
   if (!app.prefs.seats) app.prefs.seats = defaultSeats();
   app.renderer = new BoardRenderer($('#board'));
   delete app.prefs.ui; // 예전 '화면 방식' 설정은 이제 쓰지 않는다
