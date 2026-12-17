@@ -48,6 +48,39 @@ export function loadImages() {
   }
 }
 
+// 도둑 그림 + 둘레의 크림색 테두리 (그림자 부분은 빼고 말 몸통만 두른다)
+let litCache = null;
+function litRobber() {
+  const img = IMG.robber;
+  if (litCache?.img === img) return litCache;
+  const pad = Math.round(img.height * 0.055);
+  const sil = document.createElement('canvas');
+  sil.width = img.width;
+  sil.height = img.height;
+  const sx = sil.getContext('2d');
+  sx.drawImage(img, 0, 0);
+  const id = sx.getImageData(0, 0, sil.width, sil.height);
+  for (let i = 0; i < id.data.length; i += 4) {
+    const solid = id.data[i + 3] > 170;
+    id.data[i] = 255;
+    id.data[i + 1] = 246;
+    id.data[i + 2] = 222;
+    id.data[i + 3] = solid ? 255 : 0;
+  }
+  sx.putImageData(id, 0, 0);
+  const canvas = document.createElement('canvas');
+  canvas.width = img.width + pad * 2;
+  canvas.height = img.height + pad * 2;
+  const x = canvas.getContext('2d');
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2;
+    x.drawImage(sil, pad + Math.cos(a) * pad, pad + Math.sin(a) * pad);
+  }
+  x.drawImage(img, pad, pad);
+  litCache = { img, canvas, pad };
+  return litCache;
+}
+
 // 흰 나무 말 그림에 플레이어 색을 입힌다 (곱하기로 나뭇결은 살리고, 원래 모양만 남긴다)
 const tintCache = new Map();
 function tinted(name, color) {
@@ -752,9 +785,16 @@ export function drawRoad(ctx, ax, ay, bx, by, color) {
 export function drawRobber(ctx, x, y) {
   if (IMG.robber) {
     // 그림 속 말: 가로 5%~64%, 세로 3.3%~93.5% (오른쪽은 그림자)
-    const hh = 16.5 / 0.902;
-    const w = (hh * IMG.robber.width) / IMG.robber.height;
-    ctx.drawImage(IMG.robber, x - w * 0.345, y + 1 - hh * 0.935, w, hh);
+    // 어두운 판에서도 보이게 크림색 테두리와 은은한 빛을 두른다
+    const lit = litRobber();
+    const hh = 18.5 / 0.902;
+    const k = hh / IMG.robber.height;
+    const w = IMG.robber.width * k;
+    ctx.save();
+    ctx.shadowColor = 'rgba(255, 250, 230, 1)';
+    ctx.shadowBlur = 9 * (ctx.getTransform().a || 1);
+    ctx.drawImage(lit.canvas, x - w * 0.345 - lit.pad * k, y + 1 - hh * 0.935 - lit.pad * k, lit.canvas.width * k, lit.canvas.height * k);
+    ctx.restore();
     return;
   }
   shadowBlob(ctx, x + 1, y + 0.6, 5.2, 1.7);
