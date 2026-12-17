@@ -421,13 +421,19 @@ export function drawTile(ctx, h, terrain) {
 
 // ---------- 숫자 토큰: 크림색 판지 원판 ----------
 export function drawToken(ctx, x, y, n, r = 9.6) {
-  if (IMG.token) {
-    // 그림 속 원판: 가로 47.5%, 세로 47% 자리가 중심, 반지름은 가로의 46.5%
-    const w = (2 * r) / 0.93;
-    const hh = (w * IMG.token.height) / IMG.token.width;
-    ctx.drawImage(IMG.token, x - 0.475 * w, y - 0.47 * hh, w, hh);
-  } else diskToken(ctx, x, y, r);
+  if (IMG.token) tokenImage(ctx, x, y, r);
+  else diskToken(ctx, x, y, r);
   tokenText(ctx, x, y, n, r);
+}
+
+// 원판 그림은 그림 전체가 원판이다. 그림자는 직접 그린다.
+function tokenImage(ctx, x, y, r) {
+  ctx.fillStyle = 'rgba(0,0,0,0.3)';
+  ctx.beginPath();
+  ctx.ellipse(x + 0.5, y + 1, r, r * 0.97, 0, 0, Math.PI * 2);
+  ctx.fill();
+  const w = (2 * r) / 0.98;
+  ctx.drawImage(IMG.token, x - w / 2, y - w / 2, w, w);
 }
 
 function diskToken(ctx, x, y, r) {
@@ -501,8 +507,9 @@ export function resourceSymbol(ctx, res, x, y, k = 1) {
   }
 }
 
-// 항구 그림 속 기준점 (그림 크기에 대한 비율): 배지 중심, 위 부두 끝, 아래 부두 끝
-const PORT_PTS = { badge: [0.345, 0.465], pier1: [0.76, 0.17], pier2: [0.655, 0.835], badgeR: 0.165 };
+// 항구 그림 속 기준점 (그림 크기에 대한 비율): 배지 중심, 부두 끝
+// 항구 그림 속 기준점 (그림 크기에 대한 비율): 배지 중심, 왼쪽·오른쪽 부두 끝
+const PORT_PTS = { badge: [0.5, 0.38], pier1: [0.07, 0.74], pier2: [0.93, 0.76] };
 
 function badgeText(ctx, port, x, y, r) {
   ctx.textAlign = 'center';
@@ -530,7 +537,7 @@ function badgeText(ctx, port, x, y, r) {
 export function drawPort(ctx, topo, port) {
   const g = portSpot(topo, port.edge);
   if (IMG.port) {
-    // 그림의 세 기준점(배지·부두 끝 둘)을 판 위 세 점(항구 자리·두 마을 자리)에 맞춘다
+    // 그림의 세 기준점(배지·부두 끝 둘)을 판 위 세 점(항구 자리·두 마을 자리 쪽)에 맞춘다
     const img = IMG.port;
     const P = (pt) => [pt[0] * img.width, pt[1] * img.height];
     const B = P(PORT_PTS.badge);
@@ -538,11 +545,11 @@ export function drawPort(ctx, topo, port) {
     const w = P(PORT_PTS.pier2).map((v, i) => v - B[i]);
     let [a, b] = port.vertices.map((v) => {
       const vv = topo.vertices[v];
-      return [vv.x + (g.x - vv.x) * 0.1 - g.x, vv.y + (g.y - vv.y) * 0.1 - g.y];
+      return [vv.x + (g.x - vv.x) * 0.12 - g.x, vv.y + (g.y - vv.y) * 0.12 - g.y];
     });
     // 뒤집혀 보이지 않게 그림과 같은 방향(시계/반시계)으로 짝을 맞춘다
-    if (a[0] * b[1] - a[1] * b[0] < 0) [a, b] = [b, a];
     const det = u[0] * w[1] - u[1] * w[0];
+    if (Math.sign(a[0] * b[1] - a[1] * b[0]) !== Math.sign(det)) [a, b] = [b, a];
     const m00 = (a[0] * w[1] - b[0] * u[1]) / det;
     const m01 = (b[0] * u[0] - a[0] * w[0]) / det;
     const m10 = (a[1] * w[1] - b[1] * u[1]) / det;
@@ -551,13 +558,10 @@ export function drawPort(ctx, topo, port) {
     ctx.transform(m00, m10, m01, m11, g.x - (m00 * B[0] + m01 * B[1]), g.y - (m10 * B[0] + m11 * B[1]));
     ctx.drawImage(img, 0, 0);
     ctx.restore();
-    // 그림 속 배지는 작아서 그 위에 숫자 토큰 같은 원판을 얹어 글자를 크게 쓴다
-    const r = 7.2;
-    if (IMG.token) {
-      const tw = (2 * r) / 0.93;
-      const th = (tw * IMG.token.height) / IMG.token.width;
-      ctx.drawImage(IMG.token, g.x - 0.475 * tw, g.y - 0.47 * th, tw, th);
-    } else diskToken(ctx, g.x, g.y, r);
+    // 그림 속 배지 위에 원판을 얹어 비율을 크게 쓴다
+    const r = 6.8;
+    if (IMG.token) tokenImage(ctx, g.x, g.y, r);
+    else diskToken(ctx, g.x, g.y, r);
     badgeText(ctx, port, g.x, g.y, r);
     return;
   }
@@ -662,10 +666,11 @@ function flatBox(ctx, color, x0, base, w, h, d) {
 
 export function drawSettlement(ctx, x, y, color) {
   if (IMG.settlement) {
+    // 그림 속 말 몸통: 가로 3.8%~77.5%, 세로 3.8%~92.5% (나머지는 그림자)
     const img = tinted('settlement', color.main);
-    const w = 11.5;
+    const w = 10.5 / 0.737;
     const hh = (w * img.height) / img.width;
-    ctx.drawImage(img, x - w * 0.5, y - hh * 0.64, w, hh);
+    ctx.drawImage(img, x - w * 0.407, y - hh * 0.588, w, hh);
     return;
   }
   shadowBlob(ctx, x + 1.2, y + 4.6, 5.6, 1.6);
@@ -674,10 +679,11 @@ export function drawSettlement(ctx, x, y, color) {
 
 export function drawCity(ctx, x, y, color) {
   if (IMG.city) {
+    // 그림 속 말 몸통: 가로 3%~79%, 세로 3.4%~93.9%
     const img = tinted('city', color.main);
-    const w = 16;
+    const w = 15 / 0.76;
     const hh = (w * img.height) / img.width;
-    ctx.drawImage(img, x - w * 0.5, y - hh * 0.62, w, hh);
+    ctx.drawImage(img, x - w * 0.41, y - hh * 0.577, w, hh);
     return;
   }
   shadowBlob(ctx, x + 1.2, y + 5.4, 8.6, 2);
@@ -687,7 +693,7 @@ export function drawCity(ctx, x, y, color) {
 }
 
 // 도로 그림 속 막대의 축: 왼쪽 끝·오른쪽 끝 (그림 크기에 대한 비율)
-const ROAD_AXIS = [[0.05, 0.62], [0.9, 0.33]];
+const ROAD_AXIS = [[0.12, 0.72], [0.78, 0.27]];
 
 export function drawRoad(ctx, ax, ay, bx, by, color) {
   const len = Math.hypot(bx - ax, by - ay);
@@ -701,7 +707,7 @@ export function drawRoad(ctx, ax, ay, bx, by, color) {
     ctx.save();
     ctx.translate((ax + bx) / 2, (ay + by) / 2);
     ctx.rotate(ang);
-    ctx.scale(1, 0.62); // 막대를 조금 가늘게
+    ctx.scale(1, 0.72); // 막대를 조금 가늘게
     ctx.rotate(-a0);
     ctx.scale(k, k);
     ctx.drawImage(img, -(x0 + x1) / 2, -(y0 + y1) / 2);
@@ -745,9 +751,10 @@ export function drawRoad(ctx, ax, ay, bx, by, color) {
 // 도둑: 회색 나무 말 (받침 + 몸통 + 머리)
 export function drawRobber(ctx, x, y) {
   if (IMG.robber) {
-    const hh = 17;
+    // 그림 속 말: 가로 5%~64%, 세로 3.3%~93.5% (오른쪽은 그림자)
+    const hh = 16.5 / 0.902;
     const w = (hh * IMG.robber.width) / IMG.robber.height;
-    ctx.drawImage(IMG.robber, x - w / 2, y + 1 - hh * 0.94, w, hh);
+    ctx.drawImage(IMG.robber, x - w * 0.345, y + 1 - hh * 0.935, w, hh);
     return;
   }
   shadowBlob(ctx, x + 1, y + 0.6, 5.2, 1.7);
@@ -977,9 +984,11 @@ export function drawCard(ctx, name) {
   ctx.clip();
   const art = IMG['card-' + name];
   if (art) {
-    // 창(42×48)을 꽉 채우도록 잘라 그린다
-    const ww = 48 * (art.width / art.height);
-    ctx.drawImage(art, 4 - (ww - (CARD_W - 8)) / 2, 4, ww, 48);
+    // 창(42×48)을 꽉 채우도록 (넘치는 쪽은 잘린다)
+    const k = Math.max((CARD_W - 8) / art.width, 48 / art.height);
+    const ww = art.width * k;
+    const hh = art.height * k;
+    ctx.drawImage(art, 4 - (ww - (CARD_W - 8)) / 2, 4 - (hh - 48) / 2, ww, hh);
   } else if (RES_NAMES[name]) {
     paintTerrain(ctx, RES_TERRAIN[name], CARD_W / 2, 28, 26, 11, { keepCenter: false, big: 1.9 });
   } else {
