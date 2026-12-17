@@ -312,6 +312,8 @@ h1, h2, h3, .btn, .tabs button, .seg button { font-family: var(--font); font-wei
 .dcard { display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px 3px 4px; background: var(--paper-2); border: 1px solid var(--paper-edge); border-radius: 999px; }
 .dcard img { width: 20px; height: 20px; }
 .dcard.new { opacity: 0.6; }
+/* 보드게임 그림 카드: 손패에서는 카드 그림을 작은 사진처럼 보여 준다 (크기는 위 img 규칙을 따른다) */
+.rcard img.art, .dcard img.art { object-fit: cover; border-radius: 4px; box-shadow: 0 0 0 1px rgba(60, 40, 20, 0.25); }
 .hand-note { font-size: 12px; color: var(--muted); margin-top: 8px; line-height: 1.5; }
 /* 남은 말: 남은 개척지·도시·도로를 말 그림으로 늘어놓는다 */
 .supply { margin-top: 10px; padding: 8px 10px 6px; border-radius: 12px; background: var(--paper-2); border: 1px solid var(--paper-edge); }
@@ -876,6 +878,12 @@ h1, h2, h3, .btn, .tabs button, .seg button { font-family: var(--font); font-wei
   .roll-sum { font-size: 13.5px; }
   .roll-n { font-size: 11px; }
   .modal-box .setting-row { margin: 6px 2px; }
+  /* 메뉴 설정은 가로로 나란히: 이름 위, 버튼 아래 */
+  .menu-settings { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0; }
+  .modal-box .menu-settings + .start-actions { margin-top: 6px; }
+  .menu-settings .setting-row { flex-direction: column; align-items: flex-start; gap: 2px; margin: 0; }
+  .menu-settings .label { font-size: 13px; line-height: 1.2; }
+  .menu-settings .seg button { white-space: nowrap; font-size: 13px; padding: 4px 9px; min-height: 30px; }
   .modal-box { padding-top: 10px; padding-bottom: 10px; }
   .modal-box .modal-actions { margin-top: 8px; }
 }

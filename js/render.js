@@ -1,7 +1,7 @@
 // 보드 렌더러: 화면 해상도 그대로 벡터로 그린다 (바다·지형·토큰·항구는 캐시, 말과 강조 표시는 매 프레임)
 import { HEX_DY, layoutOf } from './board.js';
 import { PLAYER_COLORS } from './constants.js';
-import { drawBoardBase, drawSettlement, drawCity, drawRoad, drawRobber, INK } from './art.js';
+import { drawBoardBase, drawSettlement, drawCity, drawRoad, drawRobber, INK, artVersion } from './art.js';
 
 // 논리 좌표 크기는 판 모양마다 다르다 (board.js LAYOUTS: 기본판 304×272, 5~6인 확장판 376×352)
 const TOKEN_R = 10;
@@ -19,7 +19,7 @@ export class BoardRenderer {
     this.raf = null;
     // 숫자 글꼴이 늦게 도착하면 보드를 한 번 더 그린다
     this.fontsReady = false;
-    document.fonts?.load('700 10px "IBM Plex Sans KR"').then(() => {
+    Promise.all([document.fonts?.load('700 10px "IBM Plex Sans KR"'), document.fonts?.load('700 10px "Noto Serif KR"')]).then(() => {
       this.fontsReady = true;
       this.draw();
     }).catch(() => {});
@@ -27,7 +27,7 @@ export class BoardRenderer {
 
   // ---------- 정적 보드 ----------
   buildBase(board) {
-    const key = JSON.stringify([board.hexes, board.ports, this.canvas.width, this.canvas.height, this.fontsReady]);
+    const key = JSON.stringify([board.hexes, board.ports, this.canvas.width, this.canvas.height, this.fontsReady, artVersion()]);
     if (key === this.baseKey) return;
     this.baseKey = key;
     const base = this.base;

@@ -1,6 +1,34 @@
 // 그림: 평평한 지형 타일과 기호 하나씩, 흰 숫자 토큰·항구, 색 실루엣 말, 아이콘 (모두 캔버스 벡터)
 import { CORNER_OFFSETS, layoutOf } from './board.js';
 import { PIPS } from './constants.js';
+import * as table from './art-table.js';
+
+// 요소마다 그림 스타일: 'flat'(지금의 평면 그림) 또는 'table'(실제 보드게임 같은 그림)
+export const ART_ELEMENTS = ['board', 'tokens', 'ports', 'settlement', 'city', 'road', 'robber', 'cards'];
+export const artStyle = Object.fromEntries(ART_ELEMENTS.map((k) => [k, 'flat']));
+export function setArtStyle(styles = {}) {
+  if (typeof styles === 'string') styles = Object.fromEntries(ART_ELEMENTS.map((k) => [k, styles]));
+  for (const k of ART_ELEMENTS) if (styles[k] === 'flat' || styles[k] === 'table') artStyle[k] = styles[k];
+  iconCache.clear();
+  cardCache.clear();
+}
+// 보드게임 그림 파일: 받기 시작, 다 오면 알림, 판을 다시 그릴지 가늠하는 번호
+export function loadArtImages() {
+  table.loadImages();
+}
+export function onArtImages(cb) {
+  table.onImagesLoaded(() => {
+    iconCache.clear();
+    cardCache.clear();
+    cb();
+  });
+}
+export const artVersion = () => table.imageVersion() + ':' + ART_ELEMENTS.map((k) => artStyle[k][0]).join('');
+// 손패에 쓰는 카드 그림 (보드게임 카드 그림이 있을 때만)
+export function cardArtURL(name) {
+  return isTable('cards') && table.hasImage('card-' + name) ? table.imageURL('card-' + name) : null;
+}
+const isTable = (k) => artStyle[k] === 'table';
 
 export const INK = '#22303a';
 const PAPER = '#ffffff';
@@ -87,6 +115,7 @@ export const GLYPHS = {
 };
 
 function drawToken(ctx, x, y, n) {
+  if (isTable('tokens')) return table.drawToken(ctx, x, y, n);
   ctx.beginPath();
   ctx.arc(x, y, 9.4, 0, Math.PI * 2);
   ctx.fillStyle = PAPER;
@@ -115,6 +144,7 @@ function portSpot(topo, edgeId) {
 }
 
 function drawPort(ctx, topo, port) {
+  if (isTable('ports')) return table.drawPort(ctx, topo, port);
   const g = portSpot(topo, port.edge);
   ctx.strokeStyle = INK;
   ctx.lineWidth = 0.7;
@@ -150,6 +180,16 @@ function drawPort(ctx, topo, port) {
 export function drawBoardBase(ctx, board) {
   // 판 모양(기본판·5~6인 확장판)에 맞는 위상과 바다 틀
   const { topo, frame } = layoutOf(board);
+  if (isTable('board')) {
+    table.drawSea(ctx, frame);
+    for (const port of board.ports) drawPort(ctx, topo, port);
+    for (const h of topo.hexes) table.drawTile(ctx, h, board.hexes[h.id].terrain);
+    for (const h of topo.hexes) {
+      const { number } = board.hexes[h.id];
+      if (number) drawToken(ctx, h.x, h.y + 1.5, number);
+    }
+    return;
+  }
   // 바다: 좌우가 뾰족하고 위아래가 평평한 육각형 (가로 반지름 w, 위아래 변 높이 h)
   const top = frame.w - frame.h / Math.sqrt(3);
   ctx.beginPath();
@@ -193,6 +233,7 @@ function outlined(ctx, color, path) {
 }
 
 export function drawSettlement(ctx, x, y, color) {
+  if (isTable('settlement')) return table.drawSettlement(ctx, x, y, color);
   outlined(ctx, color, () => {
     ctx.beginPath();
     ctx.moveTo(x - 4.5, y + 4.5);
@@ -205,6 +246,7 @@ export function drawSettlement(ctx, x, y, color) {
 }
 
 export function drawCity(ctx, x, y, color) {
+  if (isTable('city')) return table.drawCity(ctx, x, y, color);
   outlined(ctx, color, () => {
     ctx.beginPath();
     ctx.moveTo(x - 7, y + 5);
@@ -219,6 +261,7 @@ export function drawCity(ctx, x, y, color) {
 }
 
 export function drawRoad(ctx, ax, ay, bx, by, color) {
+  if (isTable('road')) return table.drawRoad(ctx, ax, ay, bx, by, color);
   const len = Math.hypot(bx - ax, by - ay);
   ctx.save();
   ctx.translate((ax + bx) / 2, (ay + by) / 2);
@@ -233,6 +276,7 @@ export function drawRoad(ctx, ax, ay, bx, by, color) {
 }
 
 export function drawRobber(ctx, x, y) {
+  if (isTable('robber')) return table.drawRobber(ctx, x, y);
   ctx.fillStyle = INK;
   ctx.beginPath();
   ctx.arc(x, y - 9.5, 2.6, 0, Math.PI * 2);
@@ -407,6 +451,23 @@ export function iconURL(name, colors) {
   draw(ctx, colors);
   const url = c.toDataURL();
   iconCache.set(key, url);
+  return url;
+}
+
+// 카드 한 장 그림 주소 (테이블 스타일 카드: 손패·안내 창에 쓴다)
+const cardCache = new Map();
+export function cardURL(name, width = 100) {
+  const key = name + ':' + width;
+  if (cardCache.has(key)) return cardCache.get(key);
+  const c = document.createElement('canvas');
+  const k = width / table.CARD_W;
+  c.width = Math.round((table.CARD_W + 2) * k);
+  c.height = Math.round((table.CARD_H + 2) * k);
+  const ctx = c.getContext('2d');
+  ctx.scale(k, k);
+  table.drawCard(ctx, name);
+  const url = c.toDataURL();
+  cardCache.set(key, url);
   return url;
 }
 
