@@ -6,7 +6,7 @@ import { Game, RuleError, handTotal, resumeClock, tickClock, playTime, newGameId
 import { recordsEnabled, sendRecord, fetchStats, fetchLeaderboard } from './records.js';
 import { chooseAction, respondToTrade } from './ai.js';
 import { BoardRenderer } from './render.js';
-import { iconURL, pieceColors, drawLogo as paintLogo } from './art.js';
+import { iconURL, pieceColors, drawLogo as paintLogo, setArtStyle, loadArtImages, onArtImages, cardArtURL } from './art.js';
 import { h, $ } from './dom.js';
 import { RULES_HTML } from './rules.js';
 import { dieEl, startRoll } from './dice.js';
@@ -49,7 +49,7 @@ const app = {
   discardSent: null,
   sending: false,
   shownGameOver: false,
-  prefs: { speed: 'normal', playerCount: 4, seats: null, sound: true },
+  prefs: { speed: 'normal', playerCount: 4, seats: null, sound: true, art: 'table' },
   startView: 'home',
 };
 
@@ -585,12 +585,20 @@ function refresh() {
   renderBoard();
 }
 
+function applyArtStyle() {
+  const style = app.prefs.art === 'flat' ? 'flat' : 'table';
+  setArtStyle(style);
+  if (style === 'table') loadArtImages();
+  app.handKey = null;
+}
+
 // 새로 생긴 게임 기록마다 알맞은 효과음을 낸다 (혼자 하기·온라인 모두 같은 길)
 function soundsFromLog() {
   const s = S();
   const seq = s.logSeq ?? 0;
   // 다른 게임을 열었거나 처음 보는 상태면 지난 기록은 소리 없이 넘긴다
-  if (app.sfx?.game !== s.id || seq < app.sfx.seq) {
+  // (오래된 저장 게임은 게임 번호가 없어 undefined끼리 같다고 나오므로 app.sfx가 없는 경우를 따로 본다)
+  if (!app.sfx || app.sfx.game !== s.id || seq < app.sfx.seq) {
     app.sfx = { game: s.id, seq };
     return;
   }
@@ -812,8 +820,9 @@ function renderHand() {
     const n = pl.resources[r];
     const got = app.prevHand && n > app.prevHand[r];
     // 새로 받은 카드는 금색 테두리가 잠깐 반짝인다 ('got': 플레이어 칸의 +1 칩(.gain)과 다른 클래스)
+    const art = cardArtURL(r);
     row.append(h('div', { class: `rcard${n === 0 ? ' zero' : ''}${got ? ' got' : ''}`, title: RESOURCE_NAMES[r], 'data-res': r },
-      resIcon(r, 28), h('span', { class: 'n' }, n), h('span', { class: 'nm' }, RESOURCE_NAMES[r])));
+      art ? h('img', { class: 'art', src: art, alt: RESOURCE_NAMES[r] }) : resIcon(r, 28), h('span', { class: 'n' }, n), h('span', { class: 'nm' }, RESOURCE_NAMES[r])));
   }
   el.append(row);
   app.prevHand = null;
@@ -828,7 +837,7 @@ function renderHand() {
   for (const [key, n] of Object.entries(counts)) {
     const [type, isNew] = key.split('_');
     devs.append(h('span', { class: `dcard${isNew ? ' new' : ''}`, title: DEV_DESCRIPTIONS[type] },
-      h('img', { class: 'px', src: iconURL(type), alt: '' }), `${DEV_NAMES[type]}${n > 1 ? ` ×${n}` : ''}`, isNew ? h('span', { class: 'new-tag' }, ' (새 카드)') : null));
+      h('img', { class: cardArtURL(type) ? 'art' : 'px', src: cardArtURL(type) || iconURL(type), alt: '' }), `${DEV_NAMES[type]}${n > 1 ? ` ×${n}` : ''}`, isNew ? h('span', { class: 'new-tag' }, ' (새 카드)') : null));
   }
   el.append(devs);
   const ports = [];
@@ -1653,6 +1662,17 @@ function showMenu() {
         showMenu();
       },
     }, label)));
+    const artSeg = h('div', { class: 'seg' }, ...[['table', '보드게임'], ['flat', '단순']].map(([v, label]) => h('button', {
+      type: 'button',
+      class: (app.prefs.art === 'flat' ? 'flat' : 'table') === v ? 'on' : '',
+      onclick: () => {
+        app.prefs.art = v;
+        savePrefs();
+        applyArtStyle();
+        refresh();
+        showMenu();
+      },
+    }, label)));
     const soundSeg = h('div', { class: 'seg' }, ...[[true, '켜기'], [false, '끄기']].map(([on, label]) => h('button', {
       type: 'button',
       class: (app.prefs.sound !== false) === on ? 'on' : '',
@@ -1675,8 +1695,10 @@ function showMenu() {
       });
     }
     box.append(h('h2', {}, app.net ? `메뉴 · 방 ${app.room?.code ?? ''}` : '메뉴'),
-      app.net ? null : h('div', { class: 'setting-row' }, h('span', { class: 'label' }, '컴퓨터 속도'), speedSeg),
-      h('div', { class: 'setting-row' }, h('span', { class: 'label' }, '효과음'), soundSeg),
+      h('div', { class: 'menu-settings' },
+        app.net ? null : h('div', { class: 'setting-row' }, h('span', { class: 'label' }, '컴퓨터 속도'), speedSeg),
+        h('div', { class: 'setting-row' }, h('span', { class: 'label' }, '효과음'), soundSeg),
+        h('div', { class: 'setting-row' }, h('span', { class: 'label' }, '그림'), artSeg)),
       h('div', { class: 'start-actions' },
         h('button', { class: 'btn primary', onclick: () => { closeModal(); advance(); } }, '계속하기'),
         ...takeovers,
@@ -2363,6 +2385,12 @@ function layout() {
 function init() {
   loadPrefs();
   setSoundEnabled(app.prefs.sound !== false);
+  // 그림 스타일: 보드게임 그림(기본) 또는 단순한 그림
+  applyArtStyle();
+  onArtImages(() => {
+    app.handKey = null;
+    if (app.game && !$('#game-screen').classList.contains('hidden')) refresh();
+  });
   installUnlock();
   if (!app.prefs.seats) app.prefs.seats = defaultSeats();
   app.renderer = new BoardRenderer($('#board'));

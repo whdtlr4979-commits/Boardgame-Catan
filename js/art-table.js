@@ -8,6 +8,66 @@ const SANS = '"IBM Plex Sans KR", "Noto Sans KR", system-ui, sans-serif';
 const INK = '#2a2118';
 const RED = '#b3261e';
 const CREAM = '#f5ead0';
+const HEX_T = -CORNER_OFFSETS[0][1]; // 타일 중심 → 위 꼭짓점
+
+// ---------- 그림 파일 (assets/table, 그림 생성 도구로 만든 그림) ----------
+// 그림이 오기 전에는 아래 벡터 그림으로 그리고, 다 오면 다시 그린다.
+const IMG_NAMES = [
+  'sea', 'token', 'port', 'settlement', 'city', 'road', 'robber', 'card-back',
+  ...['forest', 'pasture', 'fields', 'hills', 'mountains', 'desert'].map((t) => 'tile-' + t),
+  ...['wood', 'brick', 'wool', 'grain', 'ore', 'knight', 'victoryPoint', 'roadBuilding', 'yearOfPlenty', 'monopoly'].map((c) => 'card-' + c),
+];
+const IMG = {};
+let imgVersion = 0;
+const imgListeners = new Set();
+let imgTimer = null;
+export const imageURL = (name) => new URL(`../assets/table/${name}.webp`, import.meta.url).href;
+export const imageVersion = () => imgVersion;
+export const hasImage = (name) => !!IMG[name];
+export function onImagesLoaded(cb) {
+  imgListeners.add(cb);
+}
+export function loadImages() {
+  if (typeof Image === 'undefined') return;
+  for (const name of IMG_NAMES) {
+    if (IMG[name] || IMG[name] === null) continue;
+    IMG[name] = null; // 받는 중
+    const img = new Image();
+    img.decoding = 'async';
+    img.onload = () => {
+      IMG[name] = img;
+      imgVersion++;
+      // 여러 장이 잇달아 오면 한 번만 다시 그린다
+      clearTimeout(imgTimer);
+      imgTimer = setTimeout(() => imgListeners.forEach((cb) => cb()), 80);
+    };
+    img.onerror = () => {
+      delete IMG[name];
+    };
+    img.src = imageURL(name);
+  }
+}
+
+// 흰 나무 말 그림에 플레이어 색을 입힌다 (곱하기로 나뭇결은 살리고, 원래 모양만 남긴다)
+const tintCache = new Map();
+function tinted(name, color) {
+  const key = name + color;
+  let c = tintCache.get(key);
+  if (c) return c;
+  const img = IMG[name];
+  c = document.createElement('canvas');
+  c.width = img.width;
+  c.height = img.height;
+  const x = c.getContext('2d');
+  x.drawImage(img, 0, 0);
+  x.globalCompositeOperation = 'multiply';
+  x.fillStyle = color;
+  x.fillRect(0, 0, c.width, c.height);
+  x.globalCompositeOperation = 'destination-in';
+  x.drawImage(img, 0, 0);
+  tintCache.set(key, c);
+  return c;
+}
 
 // ---------- 도우미 ----------
 // 색을 밝게(+)·어둡게(-) 섞는다
@@ -263,6 +323,13 @@ export function paintTerrain(ctx, terrain, cx, cy, R, seed = 1, { keepCenter = t
 
 // ---------- 판: 바다 + 나무 테두리 ----------
 export function drawSea(ctx, frame) {
+  if (IMG.sea) {
+    // 그림은 나무 테두리까지 포함한 육각형 판
+    const w = frame.w + 3.5;
+    const h = frame.h + 3.5;
+    ctx.drawImage(IMG.sea, -w, -h, w * 2, h * 2);
+    return;
+  }
   const top = frame.w - frame.h / Math.sqrt(3);
   const outline = (pad) => {
     const w = frame.w + pad;
@@ -313,6 +380,20 @@ export function drawTile(ctx, h, terrain) {
   ctx.fillStyle = 'rgba(10,30,40,0.45)';
   ctx.fill();
   ctx.restore();
+  const img = IMG['tile-' + terrain];
+  if (img) {
+    const k = 0.985;
+    ctx.save();
+    hexPath(ctx, h.x, h.y, k);
+    ctx.clip();
+    ctx.drawImage(img, h.x - 24 * k, h.y - HEX_T * k, 48 * k, HEX_T * 2 * k);
+    ctx.restore();
+    hexPath(ctx, h.x, h.y, k);
+    ctx.strokeStyle = 'rgba(40,25,10,0.45)';
+    ctx.lineWidth = 0.4;
+    ctx.stroke();
+    return;
+  }
   ctx.save();
   hexPath(ctx, h.x, h.y, 0.97);
   ctx.clip();
@@ -340,6 +421,16 @@ export function drawTile(ctx, h, terrain) {
 
 // ---------- 숫자 토큰: 크림색 판지 원판 ----------
 export function drawToken(ctx, x, y, n, r = 9.6) {
+  if (IMG.token) {
+    // 그림 속 원판: 가로 47.5%, 세로 47% 자리가 중심, 반지름은 가로의 46.5%
+    const w = (2 * r) / 0.93;
+    const hh = (w * IMG.token.height) / IMG.token.width;
+    ctx.drawImage(IMG.token, x - 0.475 * w, y - 0.47 * hh, w, hh);
+  } else diskToken(ctx, x, y, r);
+  tokenText(ctx, x, y, n, r);
+}
+
+function diskToken(ctx, x, y, r) {
   ctx.fillStyle = 'rgba(0,0,0,0.35)';
   ctx.beginPath();
   ctx.ellipse(x + 0.6, y + 1.1, r, r * 0.96, 0, 0, Math.PI * 2);
@@ -359,6 +450,9 @@ export function drawToken(ctx, x, y, n, r = 9.6) {
   ctx.strokeStyle = 'rgba(150,120,70,0.35)';
   ctx.lineWidth = 0.35;
   ctx.stroke();
+}
+
+function tokenText(ctx, x, y, n, r) {
   const red = n === 6 || n === 8;
   ctx.fillStyle = red ? RED : INK;
   ctx.font = `700 ${red ? r * 1.08 : r * 0.98}px ${SERIF}`;
@@ -407,8 +501,66 @@ export function resourceSymbol(ctx, res, x, y, k = 1) {
   }
 }
 
+// 항구 그림 속 기준점 (그림 크기에 대한 비율): 배지 중심, 위 부두 끝, 아래 부두 끝
+const PORT_PTS = { badge: [0.345, 0.465], pier1: [0.76, 0.17], pier2: [0.655, 0.835], badgeR: 0.165 };
+
+function badgeText(ctx, port, x, y, r) {
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const k = r / 7.8;
+  if (port.type === 'generic') {
+    ctx.fillStyle = INK;
+    ctx.font = `700 ${5.6 * k}px ${SERIF}`;
+    ctx.fillText('3:1', x, y + 0.4 * k);
+    return;
+  }
+  ctx.beginPath();
+  ctx.arc(x, y - 1.9 * k, 4.1 * k, 0, Math.PI * 2);
+  ctx.fillStyle = TABLE_TERRAIN[RES_TERRAIN[port.type]][1];
+  ctx.fill();
+  ctx.save();
+  ctx.clip();
+  resourceSymbol(ctx, port.type, x, y - 2.2 * k, 1.25 * k);
+  ctx.restore();
+  ctx.fillStyle = INK;
+  ctx.font = `700 ${4.4 * k}px ${SERIF}`;
+  ctx.fillText('2:1', x, y + 4.6 * k);
+}
+
 export function drawPort(ctx, topo, port) {
   const g = portSpot(topo, port.edge);
+  if (IMG.port) {
+    // 그림의 세 기준점(배지·부두 끝 둘)을 판 위 세 점(항구 자리·두 마을 자리)에 맞춘다
+    const img = IMG.port;
+    const P = (pt) => [pt[0] * img.width, pt[1] * img.height];
+    const B = P(PORT_PTS.badge);
+    const u = P(PORT_PTS.pier1).map((v, i) => v - B[i]);
+    const w = P(PORT_PTS.pier2).map((v, i) => v - B[i]);
+    let [a, b] = port.vertices.map((v) => {
+      const vv = topo.vertices[v];
+      return [vv.x + (g.x - vv.x) * 0.1 - g.x, vv.y + (g.y - vv.y) * 0.1 - g.y];
+    });
+    // 뒤집혀 보이지 않게 그림과 같은 방향(시계/반시계)으로 짝을 맞춘다
+    if (a[0] * b[1] - a[1] * b[0] < 0) [a, b] = [b, a];
+    const det = u[0] * w[1] - u[1] * w[0];
+    const m00 = (a[0] * w[1] - b[0] * u[1]) / det;
+    const m01 = (b[0] * u[0] - a[0] * w[0]) / det;
+    const m10 = (a[1] * w[1] - b[1] * u[1]) / det;
+    const m11 = (b[1] * u[0] - a[1] * w[0]) / det;
+    ctx.save();
+    ctx.transform(m00, m10, m01, m11, g.x - (m00 * B[0] + m01 * B[1]), g.y - (m10 * B[0] + m11 * B[1]));
+    ctx.drawImage(img, 0, 0);
+    ctx.restore();
+    // 그림 속 배지는 작아서 그 위에 숫자 토큰 같은 원판을 얹어 글자를 크게 쓴다
+    const r = 7.2;
+    if (IMG.token) {
+      const tw = (2 * r) / 0.93;
+      const th = (tw * IMG.token.height) / IMG.token.width;
+      ctx.drawImage(IMG.token, g.x - 0.475 * tw, g.y - 0.47 * th, tw, th);
+    } else diskToken(ctx, g.x, g.y, r);
+    badgeText(ctx, port, g.x, g.y, r);
+    return;
+  }
   for (const v of port.vertices) {
     const vv = topo.vertices[v];
     const ax = g.x + (vv.x - g.x) * 0.3;
@@ -450,25 +602,7 @@ export function drawPort(ctx, topo, port) {
   ctx.strokeStyle = '#8a6a3a';
   ctx.lineWidth = 0.6;
   ctx.stroke();
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  if (port.type === 'generic') {
-    ctx.fillStyle = INK;
-    ctx.font = `700 5.6px ${SERIF}`;
-    ctx.fillText('3:1', g.x, g.y + 0.4);
-  } else {
-    ctx.beginPath();
-    ctx.arc(g.x, g.y - 1.9, 4.1, 0, Math.PI * 2);
-    ctx.fillStyle = TABLE_TERRAIN[RES_TERRAIN[port.type]][1];
-    ctx.fill();
-    ctx.save();
-    ctx.clip();
-    resourceSymbol(ctx, port.type, g.x, g.y - 2.2, 1.25);
-    ctx.restore();
-    ctx.fillStyle = INK;
-    ctx.font = `700 4.4px ${SERIF}`;
-    ctx.fillText('2:1', g.x, g.y + 4.6);
-  }
+  badgeText(ctx, port, g.x, g.y, r);
 }
 
 // ---------- 나무 말 ----------
@@ -527,20 +661,53 @@ function flatBox(ctx, color, x0, base, w, h, d) {
 }
 
 export function drawSettlement(ctx, x, y, color) {
+  if (IMG.settlement) {
+    const img = tinted('settlement', color.main);
+    const w = 11.5;
+    const hh = (w * img.height) / img.width;
+    ctx.drawImage(img, x - w * 0.5, y - hh * 0.64, w, hh);
+    return;
+  }
   shadowBlob(ctx, x + 1.2, y + 4.6, 5.6, 1.6);
   gableHouse(ctx, color.main, x - 4.6, y + 4.6, 6.4, 4.8, 3.6, 3.2);
 }
 
 export function drawCity(ctx, x, y, color) {
+  if (IMG.city) {
+    const img = tinted('city', color.main);
+    const w = 16;
+    const hh = (w * img.height) / img.width;
+    ctx.drawImage(img, x - w * 0.5, y - hh * 0.62, w, hh);
+    return;
+  }
   shadowBlob(ctx, x + 1.2, y + 5.4, 8.6, 2);
   // 오른쪽 낮은 건물 → 왼쪽 높은 건물 (앞)
   flatBox(ctx, color.main, x - 0.6, y + 5.4, 7, 4.6, 3);
   gableHouse(ctx, color.main, x - 7.2, y + 5.4, 6.6, 7.4, 3.6, 3);
 }
 
+// 도로 그림 속 막대의 축: 왼쪽 끝·오른쪽 끝 (그림 크기에 대한 비율)
+const ROAD_AXIS = [[0.05, 0.62], [0.9, 0.33]];
+
 export function drawRoad(ctx, ax, ay, bx, by, color) {
   const len = Math.hypot(bx - ax, by - ay);
   const ang = Math.atan2(by - ay, bx - ax);
+  if (IMG.road) {
+    const img = tinted('road', color.main);
+    const [[x0, y0], [x1, y1]] = ROAD_AXIS.map(([px, py]) => [px * img.width, py * img.height]);
+    const axisLen = Math.hypot(x1 - x0, y1 - y0);
+    const a0 = Math.atan2(y1 - y0, x1 - x0);
+    const k = (len * 0.68) / axisLen;
+    ctx.save();
+    ctx.translate((ax + bx) / 2, (ay + by) / 2);
+    ctx.rotate(ang);
+    ctx.scale(1, 0.62); // 막대를 조금 가늘게
+    ctx.rotate(-a0);
+    ctx.scale(k, k);
+    ctx.drawImage(img, -(x0 + x1) / 2, -(y0 + y1) / 2);
+    ctx.restore();
+    return;
+  }
   const L = len * 0.64;
   const T = 3.2;
   // 화면 아래쪽(두께) 방향을 막대 좌표로 바꾼다
@@ -577,6 +744,12 @@ export function drawRoad(ctx, ax, ay, bx, by, color) {
 
 // 도둑: 회색 나무 말 (받침 + 몸통 + 머리)
 export function drawRobber(ctx, x, y) {
+  if (IMG.robber) {
+    const hh = 17;
+    const w = (hh * IMG.robber.width) / IMG.robber.height;
+    ctx.drawImage(IMG.robber, x - w / 2, y + 1 - hh * 0.94, w, hh);
+    return;
+  }
   shadowBlob(ctx, x + 1, y + 0.6, 5.2, 1.7);
   const g = ctx.createLinearGradient(x - 5, 0, x + 5, 0);
   g.addColorStop(0, '#7b7f84');
@@ -751,6 +924,14 @@ const EMBLEMS = {
 
 // 카드 한 장 (0,0)~(50,70). name: 자원 이름 · 발전 카드 종류 · 'devBack'
 export function drawCard(ctx, name) {
+  if (name === 'devBack' && IMG['card-back']) {
+    ctx.save();
+    rounded(ctx, 0, 0, CARD_W, CARD_H, 4);
+    ctx.clip();
+    ctx.drawImage(IMG['card-back'], 0, 0, CARD_W, CARD_H);
+    ctx.restore();
+    return;
+  }
   if (name === 'devBack') {
     rounded(ctx, 0, 0, CARD_W, CARD_H, 4);
     const g = ctx.createLinearGradient(0, 0, CARD_W, CARD_H);
@@ -794,7 +975,12 @@ export function drawCard(ctx, name) {
   ctx.save();
   rounded(ctx, 4, 4, CARD_W - 8, 48, 2.5);
   ctx.clip();
-  if (RES_NAMES[name]) {
+  const art = IMG['card-' + name];
+  if (art) {
+    // 창(42×48)을 꽉 채우도록 잘라 그린다
+    const ww = 48 * (art.width / art.height);
+    ctx.drawImage(art, 4 - (ww - (CARD_W - 8)) / 2, 4, ww, 48);
+  } else if (RES_NAMES[name]) {
     paintTerrain(ctx, RES_TERRAIN[name], CARD_W / 2, 28, 26, 11, { keepCenter: false, big: 1.9 });
   } else {
     const [a, b] = DEV[name].bg;

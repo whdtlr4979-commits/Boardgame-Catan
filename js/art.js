@@ -7,8 +7,26 @@ import * as table from './art-table.js';
 export const ART_ELEMENTS = ['board', 'tokens', 'ports', 'settlement', 'city', 'road', 'robber', 'cards'];
 export const artStyle = Object.fromEntries(ART_ELEMENTS.map((k) => [k, 'flat']));
 export function setArtStyle(styles = {}) {
+  if (typeof styles === 'string') styles = Object.fromEntries(ART_ELEMENTS.map((k) => [k, styles]));
   for (const k of ART_ELEMENTS) if (styles[k] === 'flat' || styles[k] === 'table') artStyle[k] = styles[k];
   iconCache.clear();
+  cardCache.clear();
+}
+// 보드게임 그림 파일: 받기 시작, 다 오면 알림, 판을 다시 그릴지 가늠하는 번호
+export function loadArtImages() {
+  table.loadImages();
+}
+export function onArtImages(cb) {
+  table.onImagesLoaded(() => {
+    iconCache.clear();
+    cardCache.clear();
+    cb();
+  });
+}
+export const artVersion = () => table.imageVersion() + ':' + ART_ELEMENTS.map((k) => artStyle[k][0]).join('');
+// 손패에 쓰는 카드 그림 (보드게임 카드 그림이 있을 때만)
+export function cardArtURL(name) {
+  return isTable('cards') && table.hasImage('card-' + name) ? table.imageURL('card-' + name) : null;
 }
 const isTable = (k) => artStyle[k] === 'table';
 
