@@ -24,6 +24,10 @@ export function onArtImages(cb) {
   });
 }
 export const artVersion = () => table.imageVersion() + ':' + ART_ELEMENTS.map((k) => artStyle[k][0]).join('');
+// 손패의 자원 카드 한 장 통째 그림 (보드게임 카드 그림이 있을 때만)
+export function cardFaceURL(res) {
+  return isTable('cards') && table.hasImage('card-full-' + res) ? table.imageURL('card-full-' + res) : null;
+}
 // 손패에 쓰는 카드 그림 (보드게임 카드 그림이 있을 때만)
 export function cardArtURL(name) {
   return isTable('cards') && table.hasImage('card-' + name) ? table.imageURL('card-' + name) : null;

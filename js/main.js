@@ -6,7 +6,7 @@ import { Game, RuleError, handTotal, resumeClock, tickClock, playTime, newGameId
 import { recordsEnabled, sendRecord, fetchStats, fetchLeaderboard } from './records.js';
 import { chooseAction, respondToTrade } from './ai.js';
 import { BoardRenderer } from './render.js';
-import { iconURL, pieceColors, drawLogo as paintLogo, setArtStyle, loadArtImages, onArtImages, cardArtURL } from './art.js';
+import { iconURL, pieceColors, drawLogo as paintLogo, setArtStyle, loadArtImages, onArtImages, cardArtURL, cardFaceURL } from './art.js';
 import { h, $ } from './dom.js';
 import { RULES_HTML } from './rules.js';
 import { dieEl, startRoll } from './dice.js';
@@ -820,8 +820,16 @@ function renderHand() {
     const n = pl.resources[r];
     const got = app.prevHand && n > app.prevHand[r];
     // 새로 받은 카드는 금색 테두리가 잠깐 반짝인다 ('got': 플레이어 칸의 +1 칩(.gain)과 다른 클래스)
+    const cls = `rcard${n === 0 ? ' zero' : ''}${got ? ' got' : ''}`;
+    // 보드게임 그림: 카드 한 장을 통째로 보여 주고, 장수는 구석 원에, 이름은 아래 띠에
+    const face = cardFaceURL(r);
+    if (face) {
+      row.append(h('div', { class: cls + ' face', title: RESOURCE_NAMES[r], 'data-res': r, style: { backgroundImage: `url("${face}")` } },
+        h('span', { class: 'n' }, n), h('span', { class: 'nm' }, RESOURCE_NAMES[r])));
+      continue;
+    }
     const art = cardArtURL(r);
-    row.append(h('div', { class: `rcard${n === 0 ? ' zero' : ''}${got ? ' got' : ''}`, title: RESOURCE_NAMES[r], 'data-res': r },
+    row.append(h('div', { class: cls, title: RESOURCE_NAMES[r], 'data-res': r },
       art ? h('img', { class: 'art', src: art, alt: RESOURCE_NAMES[r] }) : resIcon(r, 28), h('span', { class: 'n' }, n), h('span', { class: 'nm' }, RESOURCE_NAMES[r])));
   }
   el.append(row);

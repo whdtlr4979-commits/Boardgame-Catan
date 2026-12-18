@@ -314,6 +314,43 @@ h1, h2, h3, .btn, .tabs button, .seg button { font-family: var(--font); font-wei
 .dcard.new { opacity: 0.6; }
 /* 보드게임 그림 카드: 손패에서는 카드 그림을 작은 사진처럼 보여 준다 (크기는 위 img 규칙을 따른다) */
 .rcard img.art, .dcard img.art { object-fit: cover; border-radius: 4px; box-shadow: 0 0 0 1px rgba(60, 40, 20, 0.25); }
+/* 자원 카드를 카드 그림 통째로: 장수는 오른쪽 위 원, 이름은 아래 띠 */
+.rcard.face {
+  aspect-ratio: 220 / 267;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: center / cover no-repeat;
+  box-shadow: 0 1px 3px rgba(40, 25, 10, 0.3);
+  justify-content: flex-end;
+  overflow: hidden;
+}
+.rcard.face .n {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 4px;
+  margin: 0;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  font-size: 15px;
+  line-height: 1;
+  color: #2a2118;
+  background: rgba(255, 250, 238, 0.95);
+  box-shadow: 0 0 0 1.5px #b59a63;
+}
+.rcard.face .nm {
+  width: 100%;
+  padding: 2px 0 3px;
+  text-align: center;
+  font-size: 11px;
+  font-weight: 700;
+  color: #2a2118;
+  background: rgba(250, 243, 226, 0.92);
+}
 .hand-note { font-size: 12px; color: var(--muted); margin-top: 8px; line-height: 1.5; }
 /* 남은 말: 남은 개척지·도시·도로를 말 그림으로 늘어놓는다 */
 .supply { margin-top: 10px; padding: 8px 10px 6px; border-radius: 12px; background: var(--paper-2); border: 1px solid var(--paper-edge); }
@@ -628,6 +665,9 @@ h1, h2, h3, .btn, .tabs button, .seg button { font-family: var(--font); font-wei
   .rcard img { width: 20px; height: 20px; }
   .rcard .n { font-size: 15px; margin: 0; }
   .rcard .nm { display: none; }
+  /* 카드 그림: 낮은 띠 모양으로 가운데 그림을 보여 주고 장수는 오른쪽 아래 */
+  .rcard.face { aspect-ratio: auto; height: 44px; border-radius: 6px; }
+  .rcard.face .n { top: auto; bottom: 3px; right: 3px; min-width: 20px; height: 20px; font-size: 13px; }
   .dev-row { margin-top: 4px; gap: 3px; font-size: 10.5px; }
   .dcard { padding: 1px 6px 1px 2px; gap: 2px; }
   .dcard img { width: 15px; height: 15px; }
@@ -721,6 +761,8 @@ h1, h2, h3, .btn, .tabs button, .seg button { font-family: var(--font); font-wei
   #actions .btn .cost img { width: 10px; height: 10px; }
   .rcard img { width: 18px; height: 18px; }
   .rcard .n { font-size: 14px; }
+  .rcard.face { height: 28px; }
+  .rcard.face .n { font-size: 12px; min-width: 18px; height: 18px; }
 }
 
 /* ===================================================================
