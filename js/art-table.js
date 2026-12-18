@@ -16,6 +16,8 @@ const IMG_NAMES = [
   'sea', 'token', 'port', 'settlement', 'city', 'road', 'robber', 'card-back',
   ...['forest', 'pasture', 'fields', 'hills', 'mountains', 'desert'].map((t) => 'tile-' + t),
   ...['wood', 'brick', 'wool', 'grain', 'ore', 'knight', 'victoryPoint', 'roadBuilding', 'yearOfPlenty', 'monopoly'].map((c) => 'card-' + c),
+  // 손패에 보여 줄 자원 카드 한 장 통째 (틀 포함)
+  ...['wood', 'brick', 'wool', 'grain', 'ore'].map((r) => 'card-full-' + r),
 ];
 const IMG = {};
 let imgVersion = 0;
