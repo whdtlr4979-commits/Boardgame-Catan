@@ -312,11 +312,11 @@ h1, h2, h3, .btn, .tabs button, .seg button { font-family: var(--font); font-wei
 .dcard { display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px 3px 4px; background: var(--paper-2); border: 1px solid var(--paper-edge); border-radius: 999px; }
 .dcard img { width: 20px; height: 20px; }
 .dcard.new { opacity: 0.6; }
-/* 남은 발전 카드: 발전 카드 줄 오른쪽 끝 */
-.deck-left { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; color: var(--muted); white-space: nowrap; }
-.deck-left img { width: 16px; height: 20px; }
-.deck-left img.art { object-fit: cover; border-radius: 2px; }
-.deck-left.empty { color: var(--red, #c4402f); }
+/* 카드 구매 버튼의 남은 발전 카드 뱃지: 카드 뒷면 색, PC·휴대폰 모두 늘 보인다 */
+#actions .btn { position: relative; }
+#actions .btn .deck { position: absolute; top: -9px; right: -6px; display: inline-flex; align-items: center; gap: 2px; padding: 1px 6px 1px 3px; border-radius: 999px; background: #1f5753; color: #f5ead0; font-size: 11px; font-weight: 700; line-height: 15px; box-shadow: 0 0 0 1.5px #c9a24a; pointer-events: none; }
+#actions .btn .deck img { width: 10px; height: 13px; border-radius: 2px; object-fit: cover; }
+#actions .btn .deck.empty { background: #8c2a20; }
 /* 보드게임 그림 카드: 손패에서는 카드 그림을 작은 사진처럼 보여 준다 (크기는 위 img 규칙을 따른다) */
 .rcard img.art, .dcard img.art { object-fit: cover; border-radius: 4px; box-shadow: 0 0 0 1px rgba(60, 40, 20, 0.25); }
 /* 자원 카드를 카드 그림 통째로: 장수는 오른쪽 위 원, 이름은 아래 띠 */
@@ -832,6 +832,8 @@ h1, h2, h3, .btn, .tabs button, .seg button { font-family: var(--font); font-wei
   #actions { padding: 7px 4px 0 0; }
   #side { gap: 4px; }
   #actions .btn .left { display: block; position: absolute; top: -8px; right: -4px; min-width: 17px; height: 15px; padding: 0 3px; border-radius: 999px; background: var(--paper); border: 1px solid var(--paper-edge); color: var(--muted); font-size: 10px; font-weight: 700; line-height: 13px; text-align: center; }
+  #actions .btn .deck { top: -8px; right: -4px; height: 15px; padding: 0 4px 0 2px; font-size: 10px; line-height: 13px; box-shadow: 0 0 0 1px #c9a24a; }
+  #actions .btn .deck img { width: 8px; height: 10px; }
   #actions .btn.primary .left, #actions .btn:disabled .left { display: none; }
 
   /* 대화상자 */
@@ -1024,11 +1026,4 @@ h1, h2, h3, .btn, .tabs button, .seg button { font-family: var(--font); font-wei
   .score-list { margin: 4px 0; }
   .score-list li { padding: 4px 4px; }
   .score-list .sc { font-size: 16px; }
-}
-
-/* 휴대폰: 남은 발전 카드는 카드 뒷면 그림과 숫자만 (발전 카드 줄이 넘치지 않게) */
-@media (orientation: landscape) and (max-height: 520px), (orientation: portrait) and (max-width: 600px) {
-  .deck-left .dl-long { display: none; }
-  .deck-left { gap: 2px; font-weight: 700; }
-  .deck-left img { width: 12px; height: 15px; }
 }
