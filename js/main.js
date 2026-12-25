@@ -1906,7 +1906,7 @@ function popCheer(hex, seat) {
 }
 
 // ---------- 채팅 ----------
-const QUICK_CHAT = ['안녕하세요!', '좋아요', '잠깐만요', '교환할래요?', '잘했어요!', 'ㅋㅋㅋ', '한 판 더?'];
+const QUICK_CHAT = ['안녕하세요!', '좋아요', '잘했어요!', 'ㅋㅋㅋ', 'ㅠㅠ', '복수함', '매너', '개꿀~', '한 판 더?'];
 const chat = { log: [], seen: null, you: null, open: false, popTimer: null };
 
 function resetChat() {
