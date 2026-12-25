@@ -803,7 +803,7 @@ function renderHand() {
   const v = app.viewer;
   // 손패가 그대로면 다시 그리지 않는다 (카드 그림을 새로 만들면 잠깐 깜빡일 수 있다)
   const pl0 = v === null || v === undefined ? null : s.players[v];
-  const key = JSON.stringify(pl0 ? [v, pl0.name, pl0.color, pl0.resources, pl0.devCards, s.turn, pl0.settlementsLeft, pl0.citiesLeft, pl0.roadsLeft, humans().length, s.devDeck.length] : [v, humans().length]);
+  const key = JSON.stringify(pl0 ? [v, pl0.name, pl0.color, pl0.resources, pl0.devCards, s.turn, pl0.settlementsLeft, pl0.citiesLeft, pl0.roadsLeft, humans().length] : [v, humans().length]);
   if (key === app.handKey && !app.prevHand && el.childElementCount) return;
   app.handKey = key;
   el.replaceChildren();
@@ -847,12 +847,6 @@ function renderHand() {
     devs.append(h('span', { class: `dcard${isNew ? ' new' : ''}`, title: DEV_DESCRIPTIONS[type] },
       h('img', { class: cardArtURL(type) ? 'art' : 'px', src: cardArtURL(type) || iconURL(type), alt: '' }), `${DEV_NAMES[type]}${n > 1 ? ` ×${n}` : ''}`, isNew ? h('span', { class: 'new-tag' }, ' (새 카드)') : null));
   }
-  // 남은 발전 카드 (더미에 남은 장수): 늘 오른쪽 끝에 보인다
-  const deckLeft = s.devDeck.length;
-  const back = cardArtURL('back');
-  devs.append(h('span', { class: `deck-left${deckLeft === 0 ? ' empty' : ''}`, title: `발전 카드 더미에 ${deckLeft}장 남음` },
-    h('img', { class: back ? 'art' : 'px', src: back || iconURL('devBack'), alt: '남은 발전 카드' }),
-    h('span', {}, h('span', { class: 'dl-long' }, '남은 발전 카드 '), String(deckLeft), h('span', { class: 'dl-long' }, '장'))));
   el.append(devs);
   const ports = [];
   for (const r of RESOURCES) {
@@ -882,10 +876,14 @@ function renderSupply(pl, c) {
 }
 
 // left: 남은 개수 (휴대폰에서는 '남은 말' 칸 대신 버튼 모서리에 보여 준다)
-function actionButton(label, { onclick, disabled, cls = '', cost, icon, title, left } = {}) {
+// deck: 남은 발전 카드 장수 (카드 구매 버튼 모서리에 늘 보이는 카드 뒷면 뱃지)
+function actionButton(label, { onclick, disabled, cls = '', cost, icon, title, left, deck } = {}) {
+  const back = deck !== undefined ? cardArtURL('back') : null;
   return h('button', { type: 'button', class: `btn ${cls}`, onclick, disabled, title },
     icon ? h('img', { class: 'px', src: icon, alt: '' }) : null, h('span', { class: 'lbl' }, label), cost ? costIcons(cost) : null,
-    left !== undefined ? h('span', { class: 'left', title: `${left}개 남음`, 'aria-label': `${left}개 남음` }, left) : null);
+    left !== undefined ? h('span', { class: 'left', title: `${left}개 남음`, 'aria-label': `${left}개 남음` }, left) : null,
+    deck !== undefined ? h('span', { class: `deck${deck === 0 ? ' empty' : ''}`, title: `남은 발전 카드 ${deck}장`, 'aria-label': `남은 발전 카드 ${deck}장` },
+      h('img', { class: back ? 'art' : 'px', src: back || iconURL('devBack'), alt: '' }), String(deck)) : null);
 }
 
 function renderActions() {
@@ -937,7 +935,7 @@ function renderActions() {
     modeBtn('city', '도시', COSTS.city, g.legalCityVertices(p).length > 0, pl.citiesLeft),
     actionButton('카드 구매', {
       cost: COSTS.devCard,
-      left: s.devDeck.length,
+      deck: s.devDeck.length,
       disabled: !g.canAfford(p, COSTS.devCard) || s.devDeck.length === 0,
       onclick: () => perform(p, { type: 'buyDevCard' }),
       title: `남은 발전 카드 ${s.devDeck.length}장`,
