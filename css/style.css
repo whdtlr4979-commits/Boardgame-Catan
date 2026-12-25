@@ -312,6 +312,11 @@ h1, h2, h3, .btn, .tabs button, .seg button { font-family: var(--font); font-wei
 .dcard { display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px 3px 4px; background: var(--paper-2); border: 1px solid var(--paper-edge); border-radius: 999px; }
 .dcard img { width: 20px; height: 20px; }
 .dcard.new { opacity: 0.6; }
+/* 남은 발전 카드: 발전 카드 줄 오른쪽 끝 */
+.deck-left { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; color: var(--muted); white-space: nowrap; }
+.deck-left img { width: 16px; height: 20px; }
+.deck-left img.art { object-fit: cover; border-radius: 2px; }
+.deck-left.empty { color: var(--red, #c4402f); }
 /* 보드게임 그림 카드: 손패에서는 카드 그림을 작은 사진처럼 보여 준다 (크기는 위 img 규칙을 따른다) */
 .rcard img.art, .dcard img.art { object-fit: cover; border-radius: 4px; box-shadow: 0 0 0 1px rgba(60, 40, 20, 0.25); }
 /* 자원 카드를 카드 그림 통째로: 장수는 오른쪽 위 원, 이름은 아래 띠 */
@@ -1019,4 +1024,11 @@ h1, h2, h3, .btn, .tabs button, .seg button { font-family: var(--font); font-wei
   .score-list { margin: 4px 0; }
   .score-list li { padding: 4px 4px; }
   .score-list .sc { font-size: 16px; }
+}
+
+/* 휴대폰: 남은 발전 카드는 카드 뒷면 그림과 숫자만 (발전 카드 줄이 넘치지 않게) */
+@media (orientation: landscape) and (max-height: 520px), (orientation: portrait) and (max-width: 600px) {
+  .deck-left .dl-long { display: none; }
+  .deck-left { gap: 2px; font-weight: 700; }
+  .deck-left img { width: 12px; height: 15px; }
 }
