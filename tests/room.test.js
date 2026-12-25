@@ -117,6 +117,30 @@ test('연결이 끊긴 자리를 방장이 컴퓨터로 대체', () => {
   assert.throws(() => room.act(b.token, { type: 'endTurn' }), /참가자가 아닙니다/);
 });
 
+test('게임이 끝나면 방장이 같은 방으로 다시 하기: 같은 자리·색으로 대기실에 돌아간다', () => {
+  const { room, a, b } = setupRoom();
+  const seatsBefore = room.seats.map((s) => [s.name, s.isAI, s.color, s.token]);
+  // 끝나기 전에는 안 된다
+  assert.throws(() => room.lobby(a.token, 'rematch'), /끝난 뒤/);
+  room.game.state.phase = 'gameOver';
+  room.game.state.winner = 0;
+  // 방장만
+  assert.throws(() => room.lobby(b.token, 'rematch'), (e) => e instanceof RoomError && e.status === 403);
+  const views = [];
+  room.subscribe(b.token, (v) => views.push(v));
+  room.lobby(a.token, 'rematch');
+  assert.equal(room.started, false);
+  assert.equal(room.code, 'TEST');
+  assert.deepEqual(room.seats.map((s) => [s.name, s.isAI, s.color, s.token]), seatsBefore);
+  assert.equal(views.at(-1).started, false);
+  assert.equal(views.at(-1).state, null);
+  // 대기실에서 새 사람도 들어올 수 있고, 다시 시작하면 새 게임
+  room.join('민지');
+  room.lobby(a.token, 'start');
+  assert.equal(room.game.state.players.length, 4);
+  assert.notEqual(room.game.state.phase, 'gameOver');
+});
+
 test('방 코드는 대문자 4글자', () => {
   for (let i = 0; i < 50; i++) assert.match(newRoomCode(), CODE_RE);
 });

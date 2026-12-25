@@ -1386,9 +1386,20 @@ function showGameOver() {
       const extras = [s.longestRoad.holder === i ? '최장 교역로' : null, s.largestArmy.holder === i ? '최강 기사단' : null, vpCards ? `점수 카드 ${vpCards}` : null].filter(Boolean);
       list.append(h('li', {}, h('span', { class: 'swatch', style: { background: color(i).main } }), h('span', {}, pl.name, extras.length ? h('small', {}, ` (${extras.join(', ')})`) : null), h('span', { class: 'sc' }, `${g.victoryPoints(i)}점`)));
     }
-    box.append(list, status, h('div', { class: 'modal-actions' },
+    // 온라인: 방장은 같은 방(같은 코드·자리)으로 대기실에 돌아가 다시 하고, 참가자는 방장을 기다린다
+    const online = !!app.net;
+    const host = online && app.room?.you === 0;
+    const rematch = host ? h('button', { class: 'btn primary', onclick: (e) => {
+      e.currentTarget.disabled = true;
+      app.net.lobby('rematch').catch((err) => {
+        e.currentTarget.disabled = false;
+        toast(err.message);
+      });
+    } }, '같은 방에서 다시하기') : null;
+    const wait = online && !host ? h('p', { class: 'hand-note' }, '방장이 다시하기를 누르면 같은 방 대기실로 함께 돌아가요.') : null;
+    box.append(list, status, ...(wait ? [wait] : []), h('div', { class: 'modal-actions' },
       h('button', { class: 'btn', onclick: closeModal }, '보드 보기'),
-      h('button', { class: 'btn primary', onclick: () => {
+      h('button', { class: online ? 'btn' : 'btn primary', onclick: () => {
         closeModal();
         if (app.net) {
           leaveOnline({ forget: true });
@@ -1396,7 +1407,8 @@ function showGameOver() {
         }
         storage((ls) => ls.removeItem(SAVE_KEY));
         showStart();
-      } }, '새 게임')));
+      } }, online ? '방 나가기' : '새 게임'),
+      rematch));
   }, { name: 'gameOver' });
   paintRecordStatus();
 }
@@ -1811,6 +1823,21 @@ function connectOnline(code, token, name) {
   $('#btn-chat').classList.remove('hidden');
 }
 
+// 온라인 게임 하나에 딸린 화면 상태를 비운다 (같은 방에서 다시 할 때)
+function resetOnlineGame() {
+  app.game = null;
+  app.seen = null;
+  app.stateKey = null;
+  app.shownGameOver = false;
+  app.sfx = null;
+  app.handKey = null;
+  app.prevHand = null;
+  app.discardSent = null;
+  app.mode = null;
+  app.selected = null;
+  resetNotices();
+}
+
 function leaveOnline({ forget = false, message } = {}) {
   const code = app.net?.code ?? loadOnlineSession()?.code;
   if (app.net) app.net.close();
@@ -2022,6 +2049,8 @@ function applyView(view) {
   }
   app.room = view;
   if (!view.started) {
+    // 방장이 '같은 방에서 다시하기'를 누르면 끝난 게임을 비우고 대기실로 돌아간다
+    if (app.game) resetOnlineGame();
     renderLobby();
     return;
   }

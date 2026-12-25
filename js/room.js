@@ -165,6 +165,7 @@ export class Room {
     if (op === 'color') return this.setColor(token, data.color);
     this.requireHost(token);
     if (op === 'takeover') return this.takeover(data.seat);
+    if (op === 'rematch') return this.rematch();
     if (this.started) throw new RoomError('이미 시작한 게임입니다.', 409);
     if (op === 'addAI') {
       if (this.seats.length >= MAX_PLAYERS) throw new RoomError('방이 가득 찼습니다.');
@@ -202,6 +203,18 @@ export class Room {
       }
       this.changed();
     }
+    return null;
+  }
+
+  // 게임이 끝나면 같은 방(같은 코드·자리·색·채팅)으로 대기실에 돌아가 다시 시작할 수 있다
+  rematch() {
+    if (!this.started || this.game.state.phase !== 'gameOver') throw new RoomError('게임이 끝난 뒤에 다시 할 수 있습니다.', 409);
+    clearTimeout(this.aiTimer);
+    this.aiTimer = null;
+    this.game = null;
+    this.trade = null;
+    this.cheers = [];
+    this.changed();
     return null;
   }
 

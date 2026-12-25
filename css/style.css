@@ -1013,3 +1013,10 @@ h1, h2, h3, .btn, .tabs button, .seg button { font-family: var(--font); font-wei
   *:not(.dice-stage *)::before,
   *:not(.dice-stage *)::after { animation: none !important; transition: none !important; }
 }
+
+/* 낮은 가로 화면: 게임 결과 목록을 촘촘하게 (방장의 '같은 방에서 다시하기' 버튼 줄까지 한 화면에) */
+@media (orientation: landscape) and (max-height: 520px) {
+  .score-list { margin: 4px 0; }
+  .score-list li { padding: 4px 4px; }
+  .score-list .sc { font-size: 16px; }
+}
